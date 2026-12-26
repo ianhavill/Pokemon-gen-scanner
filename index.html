@@ -23,11 +23,10 @@
       color: #f4f4f5;
       margin: 0;
       padding: 0;
-      overflow: hidden;
-      height: 100dvh;
+      overflow-x: hidden;
+      min-height: 100dvh;
       width: 100vw;
     }
-    /* Viewfinder scanning animation */
     @keyframes scanline {
       0% { transform: translateY(0%); opacity: 0.9; }
       50% { transform: translateY(100%); opacity: 0.4; }
@@ -36,7 +35,6 @@
     .scan-line {
       animation: scanline 1.6s ease-in-out infinite;
     }
-    /* Flash overlay pop animation */
     @keyframes popIn {
       0% { transform: scale(0.92); opacity: 0; }
       100% { transform: scale(1); opacity: 1; }
@@ -44,160 +42,250 @@
     .pop-in {
       animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
+    .tile-active {
+      border-color: #34d399;
+      background-color: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.28);
+    }
+    .tile-inactive {
+      border-color: rgba(63, 63, 70, 0.85);
+      background-color: rgba(24, 24, 27, 0.9);
+      color: #e4e4e7;
+    }
   </style>
 </head>
 <body class="relative flex flex-col justify-between bg-zinc-950 select-none">
 
-  <!-- Full-Screen Rear Camera Feed -->
-  <video
-    id="camera-video"
-    autoplay
-    playsinline
-    muted
-    class="absolute inset-0 w-full h-full object-cover z-0"
-  ></video>
-
-  <!-- Subtle Dark Vignette Overlay (non-blocking) -->
-  <div class="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/80 pointer-events-none z-10"></div>
-
   <!-- Hidden Canvas used to crop and preprocess the viewfinder region for OCR -->
   <canvas id="ocr-canvas" class="hidden"></canvas>
 
-  <!-- Top Bar: Status, Voice Toggle, Mic Input & Manual Search -->
-  <header class="relative z-20 w-full px-3 pt-3 pb-2 flex flex-col gap-2">
-    <div class="flex items-center justify-between gap-2">
-      <!-- App Title + DB Status Badge -->
-      <div class="flex items-center gap-2 bg-zinc-900/80 backdrop-blur-md border border-zinc-700/60 px-3 py-1.5 rounded-full">
-        <span class="w-2 h-2 rounded-full bg-amber-400" id="status-dot"></span>
-        <span class="text-xs font-semibold tracking-wide text-zinc-100" id="status-text">Loading Pokédex…</span>
-      </div>
-
-      <!-- Voice Readout Toggle -->
-      <button
-        id="voice-toggle"
-        type="button"
-        aria-label="Toggle voice readout"
-        class="flex items-center gap-1.5 bg-zinc-900/80 backdrop-blur-md border border-zinc-700/60 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-200 active:scale-95 transition"
-      >
-        <span id="voice-icon">🔇</span>
-        <span id="voice-label">Voice Off</span>
-      </button>
+  <!-- Top Header: Status + Voice Readout Toggle -->
+  <header class="w-full px-3 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-full min-w-0">
+      <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" id="status-dot"></span>
+      <span class="text-xs font-semibold tracking-wide text-zinc-100 truncate" id="status-text">Loading Pokédex…</span>
     </div>
 
-    <!-- Quick Manual Search Bar + Voice Recognition Buttons -->
-    <form id="manual-form" class="flex items-center gap-2 w-full">
-      <input
-        id="manual-input"
-        type="text"
-        placeholder="Test name (e.g. Pikachu, Shaymin, Trainer)"
-        autocomplete="off"
-        class="flex-1 bg-zinc-900/85 backdrop-blur-md border border-zinc-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-400 focus:outline-none focus:border-emerald-400"
-      />
-      <button
-        id="mic-btn"
-        type="button"
-        aria-label="Speak Pokémon name once"
-        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1"
-      >
-        <span id="mic-icon">🎙️</span>
-        <span id="mic-label">Mic</span>
-      </button>
-      <button
-        id="live-mic-btn"
-        type="button"
-        aria-label="Toggle always-on voice listening"
-        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1"
-      >
-        <span id="live-mic-icon">∞</span>
-        <span id="live-mic-label">Live</span>
-      </button>
-      <button
-        type="submit"
-        class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-3.5 py-2.5 rounded-xl transition shrink-0"
-      >
-        Go
-      </button>
-    </form>
+    <button
+      id="voice-toggle"
+      type="button"
+      aria-label="Toggle spoken generation readout"
+      class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-200 active:scale-95 transition shrink-0"
+    >
+      <span id="voice-icon">🔇</span>
+      <span id="voice-label">Voice Off</span>
+    </button>
   </header>
 
-  <!-- Center/Top Viewfinder Box (aligned where a Pokémon card's name sits) -->
-  <main class="relative z-20 flex-1 flex flex-col items-center justify-start pt-6 px-4 pointer-events-none">
-    <div
-      id="viewfinder-box"
-      class="relative w-full max-w-sm h-20 sm:h-24 rounded-2xl border-2 border-emerald-400/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)] overflow-hidden"
-    >
-      <!-- Corner Accents -->
-      <div class="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-emerald-300 rounded-tl-xl"></div>
-      <div class="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-emerald-300 rounded-tr-xl"></div>
-      <div class="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-emerald-300 rounded-bl-xl"></div>
-      <div class="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-emerald-300 rounded-br-xl"></div>
-      <!-- Animated Scan Line (visible when scanning) -->
-      <div id="scan-line" class="hidden absolute inset-x-2 top-0 h-0.5 bg-emerald-300 shadow-[0_0_10px_#34d399] scan-line"></div>
+  <!-- 4-Tile Mode Switcher -->
+  <nav aria-label="Scanner modes" class="w-full px-3 pb-3 shrink-0">
+    <div class="grid grid-cols-4 gap-2 max-w-md mx-auto">
+      <button
+        id="tile-words"
+        type="button"
+        data-mode="words"
+        class="mode-tile tile-active flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-lg leading-none mb-1">🎙️</span>
+        <span class="text-[11px] font-bold tracking-wide">Words</span>
+      </button>
+
+      <button
+        id="tile-spell"
+        type="button"
+        data-mode="spell"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-lg leading-none mb-1">🔤</span>
+        <span class="text-[11px] font-bold tracking-wide">Spell</span>
+      </button>
+
+      <button
+        id="tile-type"
+        type="button"
+        data-mode="type"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-lg leading-none mb-1">⌨️</span>
+        <span class="text-[11px] font-bold tracking-wide">Type</span>
+      </button>
+
+      <button
+        id="tile-camera"
+        type="button"
+        data-mode="camera"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-lg leading-none mb-1">📷</span>
+        <span class="text-[11px] font-bold tracking-wide">Camera</span>
+      </button>
     </div>
+  </nav>
 
-    <p class="mt-3 text-xs font-medium text-zinc-200 bg-black/55 backdrop-blur-sm px-3 py-1 rounded-full">
-      Align the card's <span class="text-emerald-300 font-bold">Name</span> inside the box
-    </p>
+  <!-- Main Workspace (Clean dark panels; camera is hidden unless Camera tile is active) -->
+  <main class="flex-1 w-full max-w-md mx-auto px-3 pb-6 flex flex-col justify-start gap-3">
 
-    <!-- Subtle Last OCR / Speech Preview Pill -->
-    <div id="ocr-debug" class="mt-2 text-[11px] text-zinc-300 bg-black/50 px-2.5 py-0.5 rounded-full hidden">
+    <!-- Last Read Preview Pill -->
+    <div id="ocr-debug" class="hidden self-center text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 px-3 py-1 rounded-full max-w-full truncate">
       Read: <span id="ocr-debug-text" class="font-mono text-white"></span>
     </div>
 
-    <!-- Camera Fallback Message (shown if camera permission denied or unavailable) -->
-    <div
-      id="camera-error"
-      class="hidden pointer-events-auto mt-6 max-w-sm w-full bg-zinc-900/95 border border-zinc-700 rounded-2xl p-4 text-center shadow-2xl"
-    >
-      <p class="text-sm font-semibold text-amber-300 mb-1">Camera Unavailable</p>
-      <p id="camera-error-msg" class="text-xs text-zinc-300 mb-3">
-        Allow camera access, use Mic / Live Mic, Photo Upload, or manual search above.
-      </p>
+    <!-- PANEL 1: WORDS (Normal Spoken Pokémon Name Mode) -->
+    <section id="panel-words" class="mode-panel bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col items-center text-center gap-4">
+      <div>
+        <h1 class="text-base font-extrabold text-white">Say Pokémon Name</h1>
+        <p class="text-xs text-zinc-400 mt-1">
+          Matches full spoken words only (never collapses individual letters).
+        </p>
+      </div>
+
       <button
-        id="retry-camera-btn"
+        id="words-mic-once"
         type="button"
-        class="bg-zinc-100 text-zinc-900 font-bold text-xs px-4 py-2 rounded-xl active:scale-95 transition"
+        class="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-black text-base tracking-wide shadow-lg shadow-emerald-500/20 transition"
       >
-        Retry Camera
+        🎙️ Tap to Speak Word
       </button>
-    </div>
+
+      <button
+        id="words-mic-live"
+        type="button"
+        class="w-full py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-zinc-100 font-bold text-sm transition"
+      >
+        ∞ Start Always-On Words
+      </button>
+    </section>
+
+    <!-- PANEL 2: SPELL (Separate Letter-by-Letter Mode) -->
+    <section id="panel-spell" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col items-center text-center gap-4">
+      <div>
+        <h1 class="text-base font-extrabold text-white">Spell Out Letters</h1>
+        <p class="text-xs text-zinc-400 mt-1">
+          Say letters like <span class="text-zinc-200 font-mono">S - H - A - Y - M - I - N</span> or phonetic words.
+        </p>
+      </div>
+
+      <button
+        id="spell-mic-once"
+        type="button"
+        class="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-black text-base tracking-wide shadow-lg shadow-emerald-500/20 transition"
+      >
+        🔤 Tap to Spell Once
+      </button>
+
+      <button
+        id="spell-mic-live"
+        type="button"
+        class="w-full py-3.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-zinc-100 font-bold text-sm transition"
+      >
+        ∞ Start Always-On Spelling
+      </button>
+    </section>
+
+    <!-- PANEL 3: TYPE (Manual Search Mode) -->
+    <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col gap-3">
+      <div class="text-center">
+        <h1 class="text-base font-extrabold text-white">Type Name</h1>
+        <p class="text-xs text-zinc-400 mt-1">
+          Enter a Pokémon name, <span class="text-zinc-200">Trainer</span>, or <span class="text-zinc-200">Energy</span>.
+        </p>
+      </div>
+
+      <form id="manual-form" class="flex items-center gap-2 w-full">
+        <input
+          id="manual-input"
+          type="text"
+          placeholder="e.g. Pikachu, Shaymin, Horsea"
+          autocomplete="off"
+          class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
+        />
+        <button
+          type="submit"
+          class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-3 rounded-xl transition shrink-0"
+        >
+          Go
+        </button>
+      </form>
+    </section>
+
+    <!-- PANEL 4: CAMERA (Hidden & Off Until Selected) -->
+    <section id="panel-camera" class="mode-panel hidden flex-col gap-3">
+      <div class="relative w-full aspect-[3/4] max-h-[55dvh] rounded-3xl overflow-hidden bg-zinc-900 border border-zinc-800">
+        <video
+          id="camera-video"
+          autoplay
+          playsinline
+          muted
+          class="w-full h-full object-cover"
+        ></video>
+
+        <!-- Viewfinder Box -->
+        <div class="absolute inset-0 flex flex-col items-center justify-start pt-6 px-4 pointer-events-none">
+          <div
+            id="viewfinder-box"
+            class="relative w-full max-w-xs h-20 rounded-2xl border-2 border-emerald-400/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] overflow-hidden"
+          >
+            <div class="absolute top-0 left-0 w-4 h-4 border-t-4 border-l-4 border-emerald-300 rounded-tl-xl"></div>
+            <div class="absolute top-0 right-0 w-4 h-4 border-t-4 border-r-4 border-emerald-300 rounded-tr-xl"></div>
+            <div class="absolute bottom-0 left-0 w-4 h-4 border-b-4 border-l-4 border-emerald-300 rounded-bl-xl"></div>
+            <div class="absolute bottom-0 right-0 w-4 h-4 border-b-4 border-r-4 border-emerald-300 rounded-br-xl"></div>
+            <div id="scan-line" class="hidden absolute inset-x-2 top-0 h-0.5 bg-emerald-300 shadow-[0_0_10px_#34d399] scan-line"></div>
+          </div>
+          <p class="mt-2.5 text-[11px] font-medium text-zinc-100 bg-black/60 px-3 py-1 rounded-full">
+            Align card <span class="text-emerald-300 font-bold">Name</span> in box
+          </p>
+        </div>
+
+        <!-- Camera Error Fallback -->
+        <div
+          id="camera-error"
+          class="hidden absolute inset-0 bg-zinc-950/90 flex flex-col items-center justify-center p-5 text-center gap-3"
+        >
+          <p class="text-sm font-semibold text-amber-300">Camera Unavailable</p>
+          <p id="camera-error-msg" class="text-xs text-zinc-300">
+            Allow camera access or use the Photo button below.
+          </p>
+          <button
+            id="retry-camera-btn"
+            type="button"
+            class="bg-zinc-100 text-zinc-900 font-bold text-xs px-4 py-2 rounded-xl active:scale-95 transition"
+          >
+            Retry Camera
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <label
+          for="photo-upload"
+          class="cursor-pointer flex flex-col items-center justify-center w-16 h-14 rounded-2xl bg-zinc-900 border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
+        >
+          <span class="text-base leading-none">🖼️</span>
+          <span class="text-[10px] font-semibold mt-0.5">Photo</span>
+          <input id="photo-upload" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+
+        <button
+          id="scan-btn"
+          type="button"
+          class="flex-1 h-14 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-black text-base tracking-wide transition"
+        >
+          <span id="scan-btn-text">SCAN</span>
+        </button>
+
+        <button
+          id="auto-toggle-btn"
+          type="button"
+          class="flex flex-col items-center justify-center w-16 h-14 rounded-2xl bg-zinc-900 border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
+        >
+          <span id="auto-icon" class="text-sm leading-none">▶</span>
+          <span id="auto-label" class="text-[10px] font-semibold mt-0.5">Auto</span>
+        </button>
+      </div>
+    </section>
+
   </main>
-
-  <!-- Bottom Touch-Friendly Controls -->
-  <footer class="relative z-20 w-full px-4 pb-6 pt-3 flex flex-col items-center gap-3">
-    <div class="w-full max-w-sm flex items-center justify-between gap-3">
-      <!-- File / Photo Upload Fallback -->
-      <label
-        for="photo-upload"
-        class="cursor-pointer flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-zinc-900/85 backdrop-blur-md border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-        <span class="text-[10px] font-semibold">Photo</span>
-        <input id="photo-upload" type="file" accept="image/*" capture="environment" class="hidden" />
-      </label>
-
-      <!-- Big Tap-to-Scan Button -->
-      <button
-        id="scan-btn"
-        type="button"
-        class="flex-1 h-16 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-black text-lg tracking-wide shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2"
-      >
-        <span id="scan-btn-text">SCAN</span>
-      </button>
-
-      <!-- Auto-Scan Toggle (Start / Pause continuous OCR) -->
-      <button
-        id="auto-toggle-btn"
-        type="button"
-        class="flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-zinc-900/85 backdrop-blur-md border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
-      >
-        <span id="auto-icon" class="text-lg leading-none mb-0.5">▶</span>
-        <span id="auto-label" class="text-[10px] font-semibold">Auto</span>
-      </button>
-    </div>
-  </footer>
 
   <!-- Full-Screen Generation Flash Overlay (Tap anywhere to dismiss) -->
   <div
@@ -221,14 +309,14 @@
       #0025
     </div>
     <div class="mt-8 text-xs font-semibold uppercase tracking-widest text-white/70 bg-black/20 px-4 py-1.5 rounded-full">
-      Tap to scan next
+      Tap to continue
     </div>
   </div>
 
-  <!-- Non-Blocking Toast Message Box (replaces alert()) -->
+  <!-- Non-Blocking Toast Message -->
   <div
     id="toast"
-    class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-zinc-600 text-zinc-100 text-xs font-semibold px-4 py-2 rounded-full shadow-xl"
+    class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-zinc-600 text-zinc-100 text-xs font-semibold px-4 py-2 rounded-full shadow-xl max-w-[90vw] truncate"
   ></div>
 
   <script>
@@ -240,22 +328,20 @@
     const FLASH_DURATION_MS = 2300;
     const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
 
-    // Distinct vibrant background colors for each Generation, plus Trainer (T) & Energy (E)
     const GEN_COLORS = {
-      1: '#e11d48', // Gen 1 - Kanto (Crimson)
-      2: '#d97706', // Gen 2 - Johto (Amber Gold)
-      3: '#059669', // Gen 3 - Hoenn (Emerald)
-      4: '#2563eb', // Gen 4 - Sinnoh (Royal Blue)
-      5: '#7c3aed', // Gen 5 - Unova (Violet)
-      6: '#db2777', // Gen 6 - Kalos (Magenta)
-      7: '#0891b2', // Gen 7 - Alola (Cyan)
-      8: '#ea580c', // Gen 8 - Galar/Hisui (Orange)
-      9: '#4f46e5', // Gen 9 - Paldea (Indigo)
-      T: '#334155', // Trainer Card (Slate)
-      E: '#15803d', // Energy Card (Forest Green)
+      1: '#e11d48',
+      2: '#d97706',
+      3: '#059669',
+      4: '#2563eb',
+      5: '#7c3aed',
+      6: '#db2777',
+      7: '#0891b2',
+      8: '#ea580c',
+      9: '#4f46e5',
+      T: '#334155',
+      E: '#15803d',
     };
 
-    // National Pokédex ID -> Generation mapping
     function dexIdToGen(id) {
       if (id <= 151) return 1;
       if (id <= 251) return 2;
@@ -268,39 +354,50 @@
       return 9;
     }
 
-    // Small built-in fallback dictionary in case user is offline on very first load
     const FALLBACK_POKEDEX = [
       { name: 'bulbasaur', id: 1, gen: 1 }, { name: 'charmander', id: 4, gen: 1 },
       { name: 'charizard', id: 6, gen: 1 }, { name: 'squirtle', id: 7, gen: 1 },
-      { name: 'pikachu', id: 25, gen: 1 }, { name: 'eevee', id: 133, gen: 1 },
-      { name: 'mewtwo', id: 150, gen: 1 }, { name: 'mew', id: 151, gen: 1 },
-      { name: 'chikorita', id: 152, gen: 2 }, { name: 'lugia', id: 249, gen: 2 },
-      { name: 'treecko', id: 252, gen: 3 }, { name: 'rayquaza', id: 384, gen: 3 },
-      { name: 'turtwig', id: 387, gen: 4 }, { name: 'lucario', id: 448, gen: 4 },
-      { name: 'shaymin', id: 492, gen: 4 },
+      { name: 'pikachu', id: 25, gen: 1 }, { name: 'horsea', id: 116, gen: 1 },
+      { name: 'eevee', id: 133, gen: 1 }, { name: 'mewtwo', id: 150, gen: 1 },
+      { name: 'mew', id: 151, gen: 1 }, { name: 'chikorita', id: 152, gen: 2 },
+      { name: 'lugia', id: 249, gen: 2 }, { name: 'treecko', id: 252, gen: 3 },
+      { name: 'rayquaza', id: 384, gen: 3 }, { name: 'turtwig', id: 387, gen: 4 },
+      { name: 'lucario', id: 448, gen: 4 }, { name: 'shaymin', id: 492, gen: 4 },
       { name: 'snivy', id: 495, gen: 5 }, { name: 'zoroark', id: 571, gen: 5 },
       { name: 'froakie', id: 656, gen: 6 }, { name: 'greninja', id: 658, gen: 6 },
       { name: 'rowlet', id: 722, gen: 7 }, { name: 'mimikyu', id: 778, gen: 7 },
       { name: 'grookey', id: 810, gen: 8 }, { name: 'zacian', id: 888, gen: 8 },
-      { name: 'sprigatito', id: 906, gen: 9 }, { name: 'miraidon', id: 1008, gen: 9 },
+      { name: 'sprigatito', id: 906, gen: 9 }, { name: 'dipplin', id: 1011, gen: 9 },
+      { name: 'miraidon', id: 1008, gen: 9 },
     ];
 
-    // Card-type keywords for Trainer & Energy detection
     const TRAINER_KEYWORDS = ['trainer', 'supporter', 'item', 'stadium', 'pokémon tool', 'pokemon tool', 'technical machine'];
     const ENERGY_KEYWORDS = ['energy', 'basic energy', 'special energy'];
 
-    // Common TCG prefixes/suffixes to strip before matching species name
     const STRIP_WORDS = [
       'basic', 'stage 1', 'stage 2', 'vmax', 'vstar', 'ex', 'gx', 'v', 'lv.x', 'break',
       'radiant', 'shining', 'dark', 'light', 'team rocket', 'alolan', 'galarian', 'hisuian', 'paldean',
       'mega', 'primal', 'origin forme', 'altered forme', 'hp'
     ];
 
+    const PHONETIC_LETTERS = {
+      alpha: 'a', beta: 'b', charlie: 'c', delta: 'd', echo: 'e', foxtrot: 'f',
+      golf: 'g', hotel: 'h', india: 'i', juliet: 'j', kilo: 'k', lima: 'l',
+      mike: 'm', november: 'n', oscar: 'o', papa: 'p', quebec: 'q', romeo: 'r',
+      sierra: 's', tango: 't', uniform: 'u', victor: 'v', whiskey: 'w', xray: 'x',
+      'x-ray': 'x', yankee: 'y', zulu: 'z',
+      bee: 'b', see: 'c', sea: 'c', dee: 'd', gee: 'g', jay: 'j', kay: 'k',
+      elle: 'l', em: 'm', en: 'n', oh: 'o', pea: 'p', pee: 'p', cue: 'q',
+      queue: 'q', are: 'r', ess: 's', tea: 't', tee: 't', you: 'u',
+      vee: 'v', doubleu: 'w', ex: 'x', why: 'y', zee: 'z', zed: 'z'
+    };
+
     // =========================================================================
     // APP STATE
     // =========================================================================
-    let pokedex = [];            // Array of { name, id, gen }
-    let pokedexMap = new Map();  // Exact lowercase name -> { name, id, gen }
+    let activeMode = 'words';      // 'words' | 'spell' | 'type' | 'camera'
+    let pokedex = [];
+    let pokedexMap = new Map();
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -311,30 +408,42 @@
     let toastTimer = null;
     let speechRec = null;
     let isListening = false;
-    let continuousMicEnabled = false;
+    let continuousMicMode = null;  // null | 'words' | 'spell'
+    let currentUtteranceMode = 'words';
     let restartingMic = false;
     let suppressSpeechUntil = 0;
     let lastSpokenKey = '';
     let lastSpokenAt = 0;
 
     // DOM Elements
-    const video = document.getElementById('camera-video');
-    const ocrCanvas = document.getElementById('ocr-canvas');
+    const modeTiles = document.querySelectorAll('.mode-tile');
+    const panels = {
+      words: document.getElementById('panel-words'),
+      spell: document.getElementById('panel-spell'),
+      type: document.getElementById('panel-type'),
+      camera: document.getElementById('panel-camera'),
+    };
     const statusDot = document.getElementById('status-dot');
     const statusText = document.getElementById('status-text');
     const voiceToggle = document.getElementById('voice-toggle');
     const voiceIcon = document.getElementById('voice-icon');
     const voiceLabel = document.getElementById('voice-label');
-    const manualForm = document.getElementById('manual-form');
-    const manualInput = document.getElementById('manual-input');
-    const micBtn = document.getElementById('mic-btn');
-    const micLabel = document.getElementById('mic-label');
-    const liveMicBtn = document.getElementById('live-mic-btn');
-    const liveMicLabel = document.getElementById('live-mic-label');
-    const viewfinderBox = document.getElementById('viewfinder-box');
-    const scanLine = document.getElementById('scan-line');
     const ocrDebug = document.getElementById('ocr-debug');
     const ocrDebugText = document.getElementById('ocr-debug-text');
+    const toast = document.getElementById('toast');
+
+    const wordsMicOnceBtn = document.getElementById('words-mic-once');
+    const wordsMicLiveBtn = document.getElementById('words-mic-live');
+    const spellMicOnceBtn = document.getElementById('spell-mic-once');
+    const spellMicLiveBtn = document.getElementById('spell-mic-live');
+
+    const manualForm = document.getElementById('manual-form');
+    const manualInput = document.getElementById('manual-input');
+
+    const video = document.getElementById('camera-video');
+    const ocrCanvas = document.getElementById('ocr-canvas');
+    const viewfinderBox = document.getElementById('viewfinder-box');
+    const scanLine = document.getElementById('scan-line');
     const cameraError = document.getElementById('camera-error');
     const cameraErrorMsg = document.getElementById('camera-error-msg');
     const retryCameraBtn = document.getElementById('retry-camera-btn');
@@ -344,15 +453,15 @@
     const autoIcon = document.getElementById('auto-icon');
     const autoLabel = document.getElementById('auto-label');
     const photoUpload = document.getElementById('photo-upload');
+
     const flashOverlay = document.getElementById('flash-overlay');
     const flashBadge = document.getElementById('flash-badge');
     const flashNumber = document.getElementById('flash-number');
     const flashName = document.getElementById('flash-name');
     const flashDex = document.getElementById('flash-dex');
-    const toast = document.getElementById('toast');
 
     // =========================================================================
-    // UI & SPEECH SYNTHESIS HELPERS
+    // UI HELPERS
     // =========================================================================
     function showToast(message) {
       toast.textContent = message;
@@ -363,9 +472,75 @@
 
     function setStatus(text, colorClass) {
       statusText.textContent = text;
-      statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+      statusDot.className = `w-2 h-2 rounded-full shrink-0 ${colorClass}`;
     }
 
+    function stopCamera() {
+      if (autoScanActive) {
+        autoScanActive = false;
+        autoIcon.textContent = '▶';
+        autoLabel.textContent = 'Auto';
+        autoToggleBtn.classList.remove('border-emerald-400', 'text-emerald-300');
+        scanLine.classList.add('hidden');
+        clearInterval(autoScanTimer);
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+        cameraStream = null;
+        video.srcObject = null;
+      }
+    }
+
+    function stopAllMic() {
+      continuousMicMode = null;
+      restartingMic = false;
+      if (speechRec && isListening) {
+        try { speechRec.stop(); } catch (e) {}
+      }
+      syncMicButtons();
+    }
+
+    function setMode(mode) {
+      if (mode === activeMode) return;
+      activeMode = mode;
+
+      // Highlight selected tile
+      modeTiles.forEach((tile) => {
+        const isSelected = tile.dataset.mode === mode;
+        tile.classList.toggle('tile-active', isSelected);
+        tile.classList.toggle('tile-inactive', !isSelected);
+      });
+
+      // Toggle panels
+      Object.entries(panels).forEach(([key, el]) => {
+        if (key === mode) {
+          el.classList.remove('hidden');
+          if (key === 'camera') el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          if (key === 'camera') el.classList.remove('flex');
+        }
+      });
+
+      // Stop resources from inactive modes
+      if (mode !== 'camera') stopCamera();
+      if (mode !== 'words' && mode !== 'spell') stopAllMic();
+      if (continuousMicMode && continuousMicMode !== mode) stopAllMic();
+
+      if (mode === 'camera') {
+        startCamera();
+      } else if (mode === 'type') {
+        setTimeout(() => manualInput.focus(), 100);
+      }
+    }
+
+    modeTiles.forEach((tile) => {
+      tile.addEventListener('click', () => setMode(tile.dataset.mode));
+    });
+
+    // =========================================================================
+    // SPEECH SYNTHESIS (Reads Generation Aloud)
+    // =========================================================================
     function getGenSpokenPhrase(gen) {
       if (gen === 'T') return 'Trainer';
       if (gen === 'E') return 'Energy';
@@ -385,9 +560,7 @@
       lastSpokenAt = now;
 
       try {
-        // Prevent continuous mic from picking up the app's own spoken generation number
-        const wasContinuous = continuousMicEnabled;
-        if (wasContinuous && speechRec && isListening) {
+        if (continuousMicMode && speechRec && isListening) {
           restartingMic = true;
           try { speechRec.stop(); } catch (e) {}
         }
@@ -396,22 +569,16 @@
         const utter = new SpeechSynthesisUtterance(phrase);
         utter.rate = 1.1;
         utter.pitch = 1.0;
-        utter.onend = () => {
+        const resumeMic = () => {
           suppressSpeechUntil = Date.now() + 450;
-          if (continuousMicEnabled && speechRec && !isListening) {
-            safeStartSpeechRec(true);
+          if (continuousMicMode && speechRec && !isListening) {
+            safeStartSpeechRec(true, continuousMicMode);
           }
         };
-        utter.onerror = () => {
-          suppressSpeechUntil = Date.now() + 450;
-          if (continuousMicEnabled && speechRec && !isListening) {
-            safeStartSpeechRec(true);
-          }
-        };
+        utter.onend = resumeMic;
+        utter.onerror = resumeMic;
         window.speechSynthesis.speak(utter);
-      } catch (e) {
-        // Ignore speech synthesis errors on restricted browsers
-      }
+      } catch (e) {}
     }
 
     function showFlash(result) {
@@ -455,7 +622,7 @@
     });
 
     // =========================================================================
-    // POKÉDEX LOADING & CACHING (PokéAPI -> localStorage)
+    // POKÉDEX LOADING & CACHING
     // =========================================================================
     function buildPokedexIndex(list) {
       pokedex = list;
@@ -476,9 +643,7 @@
             return;
           }
         }
-      } catch (e) {
-        // Ignore corrupt cache
-      }
+      } catch (e) {}
 
       setStatus('Downloading Pokédex…', 'bg-amber-400');
       try {
@@ -495,20 +660,40 @@
         buildPokedexIndex(list);
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify(list));
-        } catch (storageErr) {
-          // Storage quota exceeded; still works in memory
-        }
+        } catch (storageErr) {}
         setStatus(`Ready (${list.length})`, 'bg-emerald-400');
       } catch (err) {
-        console.warn('PokéAPI fetch failed, using fallback list:', err);
         buildPokedexIndex(FALLBACK_POKEDEX);
         setStatus('Fallback List (Offline)', 'bg-amber-400');
       }
     }
 
     // =========================================================================
-    // FUZZY MATCHING LOGIC (Handles minor OCR & speech typos)
+    // STRICTLY SEPARATED MATCHING (Words vs. Spelled Letters)
     // =========================================================================
+    function collapseSpelledLetters(raw) {
+      const cleaned = (raw || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s'-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!cleaned) return '';
+
+      const parts = cleaned.split(/[\s-]+/).filter(Boolean);
+      const mapped = parts.map((token) => {
+        if (/^[a-z]$/.test(token)) return token;
+        if (PHONETIC_LETTERS[token]) return PHONETIC_LETTERS[token];
+        return null;
+      });
+
+      const letterCount = mapped.filter(Boolean).length;
+      if (parts.length >= 2 && letterCount / parts.length >= 0.7) {
+        return mapped.join('');
+      }
+      return '';
+    }
+
     function levenshtein(a, b) {
       const m = a.length;
       const n = b.length;
@@ -544,27 +729,16 @@
       return text.replace(/\s+/g, ' ').trim();
     }
 
-    function matchCardText(rawText) {
-      if (!rawText) return null;
-      const lower = rawText.toLowerCase();
+    function findBestPokemon(candidateText) {
+      if (!candidateText || candidateText.length < 3) return null;
 
-      for (const kw of ENERGY_KEYWORDS) {
-        if (lower.includes(kw)) return { name: 'Energy', id: null, gen: 'E' };
-      }
-      for (const kw of TRAINER_KEYWORDS) {
-        if (lower.includes(kw)) return { name: 'Trainer', id: null, gen: 'T' };
-      }
-
-      const cleaned = normalizeText(rawText);
-      if (!cleaned || cleaned.length < 3) return null;
-
-      if (pokedexMap.has(cleaned)) {
-        return pokedexMap.get(cleaned);
+      if (pokedexMap.has(candidateText)) {
+        return pokedexMap.get(candidateText);
       }
 
       let bestSub = null;
       for (const entry of pokedex) {
-        if (entry.name.length >= 3 && cleaned.includes(entry.name)) {
+        if (entry.name.length >= 3 && candidateText.includes(entry.name)) {
           if (!bestSub || entry.name.length > bestSub.name.length) {
             bestSub = entry;
           }
@@ -572,8 +746,8 @@
       }
       if (bestSub) return bestSub;
 
-      const tokens = cleaned.split(' ').filter(t => t.length >= 3);
-      const candidates = [cleaned, ...tokens];
+      const tokens = candidateText.split(' ').filter((t) => t.length >= 3);
+      const candidates = [candidateText, ...tokens];
       let bestMatch = null;
       let bestDist = Infinity;
 
@@ -591,37 +765,74 @@
       return bestMatch;
     }
 
-    // =========================================================================
-    // VOICE RECOGNITION (Single-shot Mic + Always-On Live Mic)
-    // =========================================================================
-    function syncMicButtons() {
-      micLabel.textContent = (!continuousMicEnabled && isListening) ? 'Stop' : 'Mic';
-      micBtn.classList.toggle('border-emerald-400', !continuousMicEnabled && isListening);
-      micBtn.classList.toggle('text-emerald-300', !continuousMicEnabled && isListening);
+    // matchMode: 'words' (never collapses letters) | 'spell' (strictly collapses letters)
+    function matchCardText(rawText, matchMode = 'words') {
+      if (!rawText) return null;
+      const lower = rawText.toLowerCase();
 
-      liveMicLabel.textContent = continuousMicEnabled ? 'On' : 'Live';
-      liveMicBtn.classList.toggle('border-emerald-400', continuousMicEnabled);
-      liveMicBtn.classList.toggle('text-emerald-300', continuousMicEnabled);
+      if (matchMode === 'words') {
+        for (const kw of ENERGY_KEYWORDS) {
+          if (lower.includes(kw)) return { name: 'Energy', id: null, gen: 'E' };
+        }
+        for (const kw of TRAINER_KEYWORDS) {
+          if (lower.includes(kw)) return { name: 'Trainer', id: null, gen: 'T' };
+        }
+        return findBestPokemon(normalizeText(rawText));
+      }
+
+      // 'spell' mode only matches collapsed spelled letters
+      const spelled = collapseSpelledLetters(rawText);
+      if (!spelled) return null;
+      return findBestPokemon(spelled);
     }
 
-    function safeStartSpeechRec(continuous) {
-      if (!speechRec) return;
+    // =========================================================================
+    // VOICE RECOGNITION
+    // =========================================================================
+    function syncMicButtons() {
+      const wordsLive = continuousMicMode === 'words';
+      const spellLive = continuousMicMode === 'spell';
+
+      wordsMicOnceBtn.textContent = (!wordsLive && isListening && currentUtteranceMode === 'words')
+        ? '⏹ Stop Listening'
+        : '🎙️ Tap to Speak Word';
+
+      wordsMicLiveBtn.textContent = wordsLive ? '⏸ Stop Always-On Words' : '∞ Start Always-On Words';
+      wordsMicLiveBtn.classList.toggle('tile-active', wordsLive);
+
+      spellMicOnceBtn.textContent = (!spellLive && isListening && currentUtteranceMode === 'spell')
+        ? '⏹ Stop Listening'
+        : '🔤 Tap to Spell Once';
+
+      spellMicLiveBtn.textContent = spellLive ? '⏸ Stop Always-On Spelling' : '∞ Start Always-On Spelling';
+      spellMicLiveBtn.classList.toggle('tile-active', spellLive);
+    }
+
+    function safeStartSpeechRec(continuous, mode) {
+      if (!speechRec) {
+        showToast('Speech recognition is not supported in this browser');
+        return;
+      }
+      currentUtteranceMode = mode;
       speechRec.continuous = continuous;
       try {
         restartingMic = false;
         speechRec.start();
-      } catch (e) {
-        // Already started or blocked
+      } catch (e) {}
+    }
+
+    function ensureVoiceOnForLive() {
+      if (!voiceEnabled) {
+        voiceEnabled = true;
+        voiceIcon.textContent = '🔊';
+        voiceLabel.textContent = 'Voice On';
+        voiceToggle.classList.add('border-emerald-400', 'text-emerald-300');
       }
     }
 
     function setupSpeechRecognition() {
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        micBtn.classList.add('opacity-50');
-        liveMicBtn.classList.add('opacity-50');
-        return;
-      }
+      if (!SpeechRec) return;
 
       speechRec = new SpeechRec();
       speechRec.lang = 'en-US';
@@ -632,14 +843,16 @@
         isListening = true;
         restartingMic = false;
         syncMicButtons();
-        if (!continuousMicEnabled) {
-          showToast('Listening for Pokémon name…');
+        if (!continuousMicMode) {
+          showToast(currentUtteranceMode === 'spell' ? 'Spell the letters now…' : 'Say the Pokémon name…');
         }
       };
 
       speechRec.onresult = (event) => {
         if (Date.now() < suppressSpeechUntil) return;
         if (window.speechSynthesis && window.speechSynthesis.speaking) return;
+
+        const mode = continuousMicMode || currentUtteranceMode;
 
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const result = event.results[i];
@@ -651,25 +864,27 @@
             .trim();
           if (!transcript) continue;
 
-          manualInput.value = result[0].transcript.trim();
-          ocrDebugText.textContent = transcript.slice(0, 32);
+          if (mode === 'spell') {
+            const collapsed = collapseSpelledLetters(transcript);
+            ocrDebugText.textContent = collapsed ? `${collapsed} (${transcript})` : transcript;
+          } else {
+            ocrDebugText.textContent = transcript.slice(0, 36);
+          }
           ocrDebug.classList.remove('hidden');
 
-          const match = matchCardText(transcript);
+          const match = matchCardText(transcript, mode);
           if (match) {
             showFlash(match);
-          } else if (!continuousMicEnabled) {
-            showToast(`No match for "${transcript.slice(0, 20)}"`);
+          } else if (!continuousMicMode) {
+            showToast(mode === 'spell' ? 'Could not match those letters' : `No match for "${transcript.slice(0, 20)}"`);
           }
         }
       };
 
       speechRec.onerror = (event) => {
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          continuousMicEnabled = false;
+          continuousMicMode = null;
           showToast('Microphone permission denied');
-        } else if (event.error !== 'no-speech' && event.error !== 'aborted' && !continuousMicEnabled) {
-          showToast(`Mic error: ${event.error}`);
         }
       };
 
@@ -682,77 +897,69 @@
           return;
         }
 
-        // Browsers routinely drop continuous sessions after pauses; restart while Live Mic is on
-        if (continuousMicEnabled) {
+        if (continuousMicMode) {
           setTimeout(() => {
-            if (continuousMicEnabled && !isListening && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
-              safeStartSpeechRec(true);
+            if (continuousMicMode && !isListening && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
+              safeStartSpeechRec(true, continuousMicMode);
             }
           }, 180);
         }
       };
     }
 
-    micBtn.addEventListener('click', () => {
-      if (!speechRec) {
-        showToast('Speech recognition is not supported in this browser');
-        return;
-      }
-      if (continuousMicEnabled) {
-        continuousMicEnabled = false;
-        speechRec.stop();
-        syncMicButtons();
-        showToast('Live mic off');
-        return;
-      }
-      if (isListening) {
-        speechRec.stop();
-        return;
-      }
-      safeStartSpeechRec(false);
+    wordsMicOnceBtn.addEventListener('click', () => {
+      if (continuousMicMode === 'words') { stopAllMic(); return; }
+      if (isListening) { stopAllMic(); return; }
+      safeStartSpeechRec(false, 'words');
     });
 
-    liveMicBtn.addEventListener('click', () => {
-      if (!speechRec) {
-        showToast('Speech recognition is not supported in this browser');
-        return;
-      }
-      if (continuousMicEnabled) {
-        continuousMicEnabled = false;
-        restartingMic = false;
-        try { speechRec.stop(); } catch (e) {}
-        syncMicButtons();
-        showToast('Always-on mic paused');
+    wordsMicLiveBtn.addEventListener('click', () => {
+      if (continuousMicMode === 'words') {
+        stopAllMic();
+        showToast('Always-on words stopped');
       } else {
-        continuousMicEnabled = true;
-        // Enable voice readout automatically when turning on hands-free Live Mic if still off
-        if (!voiceEnabled) {
-          voiceEnabled = true;
-          voiceIcon.textContent = '🔊';
-          voiceLabel.textContent = 'Voice On';
-          voiceToggle.classList.add('border-emerald-400');
-        }
+        stopAllMic();
+        continuousMicMode = 'words';
+        ensureVoiceOnForLive();
         syncMicButtons();
-        showToast('Always-on mic enabled');
-        safeStartSpeechRec(true);
+        showToast('Always-on words enabled');
+        safeStartSpeechRec(true, 'words');
+      }
+    });
+
+    spellMicOnceBtn.addEventListener('click', () => {
+      if (continuousMicMode === 'spell') { stopAllMic(); return; }
+      if (isListening) { stopAllMic(); return; }
+      safeStartSpeechRec(false, 'spell');
+    });
+
+    spellMicLiveBtn.addEventListener('click', () => {
+      if (continuousMicMode === 'spell') {
+        stopAllMic();
+        showToast('Always-on spelling stopped');
+      } else {
+        stopAllMic();
+        continuousMicMode = 'spell';
+        ensureVoiceOnForLive();
+        syncMicButtons();
+        showToast('Always-on spelling enabled');
+        safeStartSpeechRec(true, 'spell');
       }
     });
 
     // =========================================================================
-    // CAMERA SETUP
+    // CAMERA & OCR (Only active when Camera tile is selected)
     // =========================================================================
     async function startCamera() {
       cameraError.classList.add('hidden');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Mic, Live Mic, Photo Upload, or manual search.';
+        cameraErrorMsg.textContent = 'Camera unavailable in this browser. Use the Photo button below.';
         cameraError.classList.remove('hidden');
         return;
       }
 
       try {
-        if (cameraStream) {
-          cameraStream.getTracks().forEach(t => t.stop());
-        }
+        stopCamera();
         cameraStream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
@@ -764,17 +971,13 @@
         video.srcObject = cameraStream;
         await video.play();
       } catch (err) {
-        console.warn('Camera error:', err);
-        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Mic, Live Mic, Photo Upload, or manual search.';
+        cameraErrorMsg.textContent = 'Camera permission denied or unavailable.';
         cameraError.classList.remove('hidden');
       }
     }
 
     retryCameraBtn.addEventListener('click', startCamera);
 
-    // =========================================================================
-    // TESSERACT.JS OCR ENGINE
-    // =========================================================================
     async function ensureOcrWorker() {
       if (ocrWorker) return ocrWorker;
       setStatus('Loading OCR…', 'bg-amber-400');
@@ -820,7 +1023,7 @@
       try {
         const source = imageSource || captureViewfinderCanvas();
         if (!source) {
-          if (!silentOnMiss) showToast('Camera not ready yet — try Mic or Photo Upload.');
+          if (!silentOnMiss) showToast('Camera not ready yet');
           return;
         }
 
@@ -833,14 +1036,13 @@
           ocrDebug.classList.remove('hidden');
         }
 
-        const match = matchCardText(trimmed);
+        const match = matchCardText(trimmed, 'words');
         if (match) {
           showFlash(match);
         } else if (!silentOnMiss) {
           showToast(trimmed ? `No match for "${trimmed.slice(0, 20)}"` : 'No text detected');
         }
       } catch (err) {
-        console.error('OCR error:', err);
         if (!silentOnMiss) showToast('Scan failed — try again');
       } finally {
         isScanning = false;
@@ -849,12 +1051,7 @@
       }
     }
 
-    // =========================================================================
-    // EVENT LISTENERS
-    // =========================================================================
-    scanBtn.addEventListener('click', () => {
-      runScan(null, false);
-    });
+    scanBtn.addEventListener('click', () => runScan(null, false));
 
     autoToggleBtn.addEventListener('click', () => {
       autoScanActive = !autoScanActive;
@@ -865,9 +1062,7 @@
         scanLine.classList.remove('hidden');
         showToast('Auto-scan started');
         autoScanTimer = setInterval(() => {
-          if (flashOverlay.classList.contains('hidden')) {
-            runScan(null, true);
-          }
+          if (flashOverlay.classList.contains('hidden')) runScan(null, true);
         }, AUTO_SCAN_INTERVAL_MS);
       } else {
         autoIcon.textContent = '▶';
@@ -876,34 +1071,6 @@
         scanLine.classList.add('hidden');
         clearInterval(autoScanTimer);
         showToast('Auto-scan paused');
-      }
-    });
-
-    voiceToggle.addEventListener('click', () => {
-      voiceEnabled = !voiceEnabled;
-      voiceIcon.textContent = voiceEnabled ? '🔊' : '🔇';
-      voiceLabel.textContent = voiceEnabled ? 'Voice On' : 'Voice Off';
-      voiceToggle.classList.toggle('border-emerald-400', voiceEnabled);
-      if (voiceEnabled) {
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance('Voice on');
-          utter.rate = 1.1;
-          window.speechSynthesis.speak(utter);
-        } catch (e) {}
-      }
-    });
-
-    manualForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const val = manualInput.value.trim();
-      if (!val) return;
-      const match = matchCardText(val);
-      if (match) {
-        showFlash(match);
-        manualInput.blur();
-      } else {
-        showToast(`No Pokémon match for "${val}"`);
       }
     });
 
@@ -928,12 +1095,41 @@
     });
 
     // =========================================================================
-    // INITIALIZE APP
+    // MISC LISTENERS & INIT
     // =========================================================================
+    voiceToggle.addEventListener('click', () => {
+      voiceEnabled = !voiceEnabled;
+      voiceIcon.textContent = voiceEnabled ? '🔊' : '🔇';
+      voiceLabel.textContent = voiceEnabled ? 'Voice On' : 'Voice Off';
+      voiceToggle.classList.toggle('border-emerald-400', voiceEnabled);
+      voiceToggle.classList.toggle('text-emerald-300', voiceEnabled);
+      if (voiceEnabled) {
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance('Voice on');
+          utter.rate = 1.1;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
+    });
+
+    manualForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = manualInput.value.trim();
+      if (!val) return;
+      const match = matchCardText(val, 'words');
+      if (match) {
+        showFlash(match);
+        manualInput.blur();
+      } else {
+        showToast(`No Pokémon match for "${val}"`);
+      }
+    });
+
     window.addEventListener('load', async () => {
       setupSpeechRecognition();
       await loadPokedex();
-      startCamera();
+      // Camera intentionally NOT started until the user taps the Camera tile
     });
   </script>
 </body>
