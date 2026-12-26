@@ -63,7 +63,7 @@
   <!-- Hidden Canvas used to crop and preprocess the viewfinder region for OCR -->
   <canvas id="ocr-canvas" class="hidden"></canvas>
 
-  <!-- Top Bar: Status, Voice Toggle & Manual Search -->
+  <!-- Top Bar: Status, Voice Toggle, Mic Input & Manual Search -->
   <header class="relative z-20 w-full px-3 pt-3 pb-2 flex flex-col gap-2">
     <div class="flex items-center justify-between gap-2">
       <!-- App Title + DB Status Badge -->
@@ -84,15 +84,24 @@
       </button>
     </div>
 
-    <!-- Quick Manual Search Bar (great for testing without a camera) -->
+    <!-- Quick Manual Search Bar + Voice Recognition Button -->
     <form id="manual-form" class="flex items-center gap-2 w-full">
       <input
         id="manual-input"
         type="text"
-        placeholder="Test name (e.g. Pikachu, Charizard, Trainer)"
+        placeholder="Test name (e.g. Pikachu, Shaymin, Trainer)"
         autocomplete="off"
         class="flex-1 bg-zinc-900/85 backdrop-blur-md border border-zinc-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-400 focus:outline-none focus:border-emerald-400"
       />
+      <button
+        id="mic-btn"
+        type="button"
+        aria-label="Speak Pokémon name"
+        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3.5 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1.5"
+      >
+        <span id="mic-icon">🎙️</span>
+        <span id="mic-label">Mic</span>
+      </button>
       <button
         type="submit"
         class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-2.5 rounded-xl transition shrink-0"
@@ -121,7 +130,7 @@
       Align the card's <span class="text-emerald-300 font-bold">Name</span> inside the box
     </p>
 
-    <!-- Subtle Last OCR Preview Pill -->
+    <!-- Subtle Last OCR / Speech Preview Pill -->
     <div id="ocr-debug" class="mt-2 text-[11px] text-zinc-300 bg-black/50 px-2.5 py-0.5 rounded-full hidden">
       Read: <span id="ocr-debug-text" class="font-mono text-white"></span>
     </div>
@@ -133,7 +142,7 @@
     >
       <p class="text-sm font-semibold text-amber-300 mb-1">Camera Unavailable</p>
       <p id="camera-error-msg" class="text-xs text-zinc-300 mb-3">
-        Allow camera access or use the Photo Upload button / manual search bar above.
+        Allow camera access, use Mic, Photo Upload, or manual search above.
       </p>
       <button
         id="retry-camera-btn"
@@ -258,6 +267,7 @@
       { name: 'chikorita', id: 152, gen: 2 }, { name: 'lugia', id: 249, gen: 2 },
       { name: 'treecko', id: 252, gen: 3 }, { name: 'rayquaza', id: 384, gen: 3 },
       { name: 'turtwig', id: 387, gen: 4 }, { name: 'lucario', id: 448, gen: 4 },
+      { name: 'shaymin', id: 492, gen: 4 },
       { name: 'snivy', id: 495, gen: 5 }, { name: 'zoroark', id: 571, gen: 5 },
       { name: 'froakie', id: 656, gen: 6 }, { name: 'greninja', id: 658, gen: 6 },
       { name: 'rowlet', id: 722, gen: 7 }, { name: 'mimikyu', id: 778, gen: 7 },
@@ -289,6 +299,8 @@
     let voiceEnabled = false;
     let cameraStream = null;
     let toastTimer = null;
+    let speechRec = null;
+    let isListening = false;
 
     // DOM Elements
     const video = document.getElementById('camera-video');
@@ -300,6 +312,9 @@
     const voiceLabel = document.getElementById('voice-label');
     const manualForm = document.getElementById('manual-form');
     const manualInput = document.getElementById('manual-input');
+    const micBtn = document.getElementById('mic-btn');
+    const micIcon = document.getElementById('mic-icon');
+    const micLabel = document.getElementById('mic-label');
     const viewfinderBox = document.getElementById('viewfinder-box');
     const scanLine = document.getElementById('scan-line');
     const ocrDebug = document.getElementById('ocr-debug');
@@ -373,7 +388,6 @@
       }
 
       flashOverlay.classList.remove('hidden');
-      // Re-trigger pop animation
       flashOverlay.classList.remove('pop-in');
       void flashOverlay.offsetWidth;
       flashOverlay.classList.add('pop-in');
@@ -401,7 +415,6 @@
     }
 
     async function loadPokedex() {
-      // 1. Try localStorage cache first for instant offline startup
       try {
         const cached = localStorage.getItem(CACHE_KEY);
         if (cached) {
@@ -416,7 +429,6 @@
         // Ignore corrupt cache
       }
 
-      // 2. Fetch complete 1-1025 list from PokéAPI
       setStatus('Downloading Pokédex…', 'bg-amber-400');
       try {
         const res = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025');
@@ -425,7 +437,6 @@
 
         const list = data.results.map((item, index) => {
           const id = index + 1;
-          // Normalize hyphenated names like "tapu-koko" -> "tapu koko" for OCR matching
           const cleanName = item.name.replace(/-/g, ' ').toLowerCase();
           return { name: cleanName, id, gen: dexIdToGen(id) };
         });
@@ -445,7 +456,7 @@
     }
 
     // =========================================================================
-    // FUZZY MATCHING LOGIC (Handles minor OCR typos)
+    // FUZZY MATCHING LOGIC (Handles minor OCR & speech typos)
     // =========================================================================
     function levenshtein(a, b) {
       const m = a.length;
@@ -486,7 +497,6 @@
       if (!rawText) return null;
       const lower = rawText.toLowerCase();
 
-      // 1. Detect Trainer / Energy cards first
       for (const kw of ENERGY_KEYWORDS) {
         if (lower.includes(kw)) return { name: 'Energy', id: null, gen: 'E' };
       }
@@ -497,12 +507,10 @@
       const cleaned = normalizeText(rawText);
       if (!cleaned || cleaned.length < 3) return null;
 
-      // 2. Exact match
       if (pokedexMap.has(cleaned)) {
         return pokedexMap.get(cleaned);
       }
 
-      // 3. Substring match (prefer longest matching Pokémon name to avoid e.g. "Mew" matching "Mewtwo")
       let bestSub = null;
       for (const entry of pokedex) {
         if (entry.name.length >= 3 && cleaned.includes(entry.name)) {
@@ -513,7 +521,6 @@
       }
       if (bestSub) return bestSub;
 
-      // 4. Fuzzy match against individual words / full string
       const tokens = cleaned.split(' ').filter(t => t.length >= 3);
       const candidates = [cleaned, ...tokens];
       let bestMatch = null;
@@ -534,12 +541,86 @@
     }
 
     // =========================================================================
+    // VOICE RECOGNITION (Web Speech API -> matchCardText -> showFlash)
+    // =========================================================================
+    function setMicListeningState(listening) {
+      isListening = listening;
+      micLabel.textContent = listening ? 'Listen' : 'Mic';
+      micBtn.classList.toggle('border-emerald-400', listening);
+      micBtn.classList.toggle('text-emerald-300', listening);
+    }
+
+    function setupSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        micBtn.classList.add('opacity-50');
+        return;
+      }
+
+      speechRec = new SpeechRec();
+      speechRec.lang = 'en-US';
+      speechRec.interimResults = false;
+      speechRec.maxAlternatives = 3;
+
+      speechRec.onstart = () => {
+        setMicListeningState(true);
+        showToast('Listening for Pokémon name…');
+      };
+
+      speechRec.onresult = (event) => {
+        const transcript = Array.from(event.results[0])
+          .map((alt) => alt.transcript)
+          .join(' ');
+        const trimmed = transcript.trim();
+
+        if (trimmed) {
+          manualInput.value = event.results[0][0].transcript.trim();
+          ocrDebugText.textContent = trimmed.slice(0, 32);
+          ocrDebug.classList.remove('hidden');
+        }
+
+        const match = matchCardText(trimmed);
+        if (match) {
+          showFlash(match);
+        } else {
+          showToast(trimmed ? `No match for "${trimmed.slice(0, 20)}"` : 'No speech detected');
+        }
+      };
+
+      speechRec.onerror = (event) => {
+        if (event.error !== 'no-speech') {
+          showToast(`Mic error: ${event.error}`);
+        }
+      };
+
+      speechRec.onend = () => {
+        setMicListeningState(false);
+      };
+    }
+
+    micBtn.addEventListener('click', () => {
+      if (!speechRec) {
+        showToast('Speech recognition is not supported in this browser');
+        return;
+      }
+      if (isListening) {
+        speechRec.stop();
+        return;
+      }
+      try {
+        speechRec.start();
+      } catch (e) {
+        setMicListeningState(false);
+      }
+    });
+
+    // =========================================================================
     // CAMERA SETUP
     // =========================================================================
     async function startCamera() {
       cameraError.classList.add('hidden');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Photo Upload or manual search.';
+        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Mic, Photo Upload, or manual search.';
         cameraError.classList.remove('hidden');
         return;
       }
@@ -560,7 +641,7 @@
         await video.play();
       } catch (err) {
         console.warn('Camera error:', err);
-        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Photo Upload or manual search.';
+        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Mic, Photo Upload, or manual search.';
         cameraError.classList.remove('hidden');
       }
     }
@@ -581,14 +662,12 @@
       return ocrWorker;
     }
 
-    // Crop the viewfinder region out of the live video frame for faster, cleaner OCR
     function captureViewfinderCanvas() {
       if (!video.videoWidth || !video.videoHeight) return null;
 
       const vRect = video.getBoundingClientRect();
       const bRect = viewfinderBox.getBoundingClientRect();
 
-      // Calculate scale factor for object-fit: cover
       const scale = Math.max(vRect.width / video.videoWidth, vRect.height / video.videoHeight);
       const displayedW = video.videoWidth * scale;
       const displayedH = video.videoHeight * scale;
@@ -603,7 +682,6 @@
       ocrCanvas.width = Math.max(1, Math.round(sw));
       ocrCanvas.height = Math.max(1, Math.round(sh));
       const ctx = ocrCanvas.getContext('2d');
-      // High-contrast grayscale improves card title OCR dramatically
       ctx.filter = 'grayscale(100%) contrast(155%)';
       ctx.drawImage(video, sx, sy, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
       return ocrCanvas;
@@ -618,7 +696,7 @@
       try {
         const source = imageSource || captureViewfinderCanvas();
         if (!source) {
-          if (!silentOnMiss) showToast('Camera not ready yet — try Photo Upload.');
+          if (!silentOnMiss) showToast('Camera not ready yet — try Mic or Photo Upload.');
           return;
         }
 
@@ -663,7 +741,6 @@
         scanLine.classList.remove('hidden');
         showToast('Auto-scan started');
         autoScanTimer = setInterval(() => {
-          // Skip tick if flash overlay is currently visible
           if (flashOverlay.classList.contains('hidden')) {
             runScan(null, true);
           }
@@ -705,7 +782,6 @@
       const imgUrl = URL.createObjectURL(file);
       const img = new Image();
       img.onload = async () => {
-        // Crop top 22% of uploaded card photo where the name typically sits
         const cropW = img.width;
         const cropH = Math.round(img.height * 0.25);
         ocrCanvas.width = cropW;
@@ -724,6 +800,7 @@
     // INITIALIZE APP
     // =========================================================================
     window.addEventListener('load', async () => {
+      setupSpeechRecognition();
       await loadPokedex();
       startCamera();
     });
