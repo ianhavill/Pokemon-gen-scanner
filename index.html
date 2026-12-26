@@ -60,22 +60,33 @@
   <!-- Hidden Canvas used to crop and preprocess the viewfinder region for OCR -->
   <canvas id="ocr-canvas" class="hidden"></canvas>
 
-  <!-- Top Header: Status + Voice Readout Toggle -->
-  <header class="w-full px-3 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
+  <!-- Top Header: Status + Reset Cache + Voice Readout Toggle -->
+  <header class="w-full px-3 pt-3 pb-2 flex items-center justify-between gap-1.5 shrink-0">
     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-full min-w-0">
       <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" id="status-dot"></span>
       <span class="text-xs font-semibold tracking-wide text-zinc-100 truncate" id="status-text">Loading Pokédex…</span>
     </div>
 
-    <button
-      id="voice-toggle"
-      type="button"
-      aria-label="Toggle spoken generation readout"
-      class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-200 active:scale-95 transition shrink-0"
-    >
-      <span id="voice-icon">🔇</span>
-      <span id="voice-label">Voice Off</span>
-    </button>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        id="reset-cache-btn"
+        type="button"
+        aria-label="Reset cached Pokédex"
+        class="bg-zinc-900 border border-zinc-700 px-2.5 py-1.5 rounded-full text-[11px] font-semibold text-zinc-300 active:scale-95 transition shrink-0"
+      >
+        Reset Cache
+      </button>
+
+      <button
+        id="voice-toggle"
+        type="button"
+        aria-label="Toggle spoken generation readout"
+        class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-200 active:scale-95 transition shrink-0"
+      >
+        <span id="voice-icon">🔇</span>
+        <span id="voice-label">Voice Off</span>
+      </button>
+    </div>
   </header>
 
   <!-- 4-Tile Mode Switcher -->
@@ -188,7 +199,7 @@
       <div class="text-center">
         <h1 class="text-base font-extrabold text-white">Type Name</h1>
         <p class="text-xs text-zinc-400 mt-1">
-          Enter a Pokémon name, <span class="text-zinc-200">Trainer</span>, or <span class="text-zinc-200">Energy</span>.
+          Enter a Pokémon name, spelled letters, <span class="text-zinc-200">Trainer</span>, or <span class="text-zinc-200">Energy</span>.
         </p>
       </div>
 
@@ -196,7 +207,7 @@
         <input
           id="manual-input"
           type="text"
-          placeholder="e.g. Pikachu, Shaymin, Horsea"
+          placeholder="e.g. Pikachu, Shaymin, Oricorio"
           autocomplete="off"
           class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
         />
@@ -365,10 +376,10 @@
       { name: 'lucario', id: 448, gen: 4 }, { name: 'shaymin', id: 492, gen: 4 },
       { name: 'snivy', id: 495, gen: 5 }, { name: 'zoroark', id: 571, gen: 5 },
       { name: 'froakie', id: 656, gen: 6 }, { name: 'greninja', id: 658, gen: 6 },
-      { name: 'rowlet', id: 722, gen: 7 }, { name: 'mimikyu', id: 778, gen: 7 },
-      { name: 'grookey', id: 810, gen: 8 }, { name: 'zacian', id: 888, gen: 8 },
-      { name: 'sprigatito', id: 906, gen: 9 }, { name: 'dipplin', id: 1011, gen: 9 },
-      { name: 'miraidon', id: 1008, gen: 9 },
+      { name: 'rowlet', id: 722, gen: 7 }, { name: 'oricorio', id: 741, gen: 7 },
+      { name: 'mimikyu', id: 778, gen: 7 }, { name: 'grookey', id: 810, gen: 8 },
+      { name: 'zacian', id: 888, gen: 8 }, { name: 'sprigatito', id: 906, gen: 9 },
+      { name: 'dipplin', id: 1011, gen: 9 }, { name: 'miraidon', id: 1008, gen: 9 },
     ];
 
     const TRAINER_KEYWORDS = ['trainer', 'supporter', 'item', 'stadium', 'pokémon tool', 'pokemon tool', 'technical machine'];
@@ -386,10 +397,32 @@
       mike: 'm', november: 'n', oscar: 'o', papa: 'p', quebec: 'q', romeo: 'r',
       sierra: 's', tango: 't', uniform: 'u', victor: 'v', whiskey: 'w', xray: 'x',
       'x-ray': 'x', yankee: 'y', zulu: 'z',
-      bee: 'b', see: 'c', sea: 'c', dee: 'd', gee: 'g', jay: 'j', kay: 'k',
-      elle: 'l', em: 'm', en: 'n', oh: 'o', pea: 'p', pee: 'p', cue: 'q',
-      queue: 'q', are: 'r', ess: 's', tea: 't', tee: 't', you: 'u',
-      vee: 'v', doubleu: 'w', ex: 'x', why: 'y', zee: 'z', zed: 'z'
+      aye: 'a', eh: 'a',
+      bee: 'b', be: 'b',
+      see: 'c', sea: 'c', si: 'c',
+      dee: 'd', di: 'd',
+      ee: 'e',
+      ef: 'f', eff: 'f',
+      gee: 'g', ji: 'g',
+      aitch: 'h', age: 'h',
+      eye: 'i',
+      jay: 'j',
+      kay: 'k', okay: 'k',
+      el: 'l', elle: 'l', hell: 'l',
+      em: 'm', am: 'm',
+      en: 'n', an: 'n', in: 'n',
+      oh: 'o', owe: 'o',
+      pea: 'p', pee: 'p',
+      cue: 'q', queue: 'q', kew: 'q',
+      are: 'r', ar: 'r', our: 'r',
+      ess: 's', es: 's',
+      tee: 't', tea: 't', ti: 't',
+      you: 'u', ew: 'u', ugh: 'u',
+      vee: 'v', we: 'v',
+      doubleu: 'w', dubai: 'w',
+      ex: 'x', eks: 'x',
+      why: 'y', wye: 'y', wi: 'y',
+      zee: 'z', zed: 'z', ze: 'z'
     };
 
     // =========================================================================
@@ -425,6 +458,7 @@
     };
     const statusDot = document.getElementById('status-dot');
     const statusText = document.getElementById('status-text');
+    const resetCacheBtn = document.getElementById('reset-cache-btn');
     const voiceToggle = document.getElementById('voice-toggle');
     const voiceIcon = document.getElementById('voice-icon');
     const voiceLabel = document.getElementById('voice-label');
@@ -504,14 +538,12 @@
       if (mode === activeMode) return;
       activeMode = mode;
 
-      // Highlight selected tile
       modeTiles.forEach((tile) => {
         const isSelected = tile.dataset.mode === mode;
         tile.classList.toggle('tile-active', isSelected);
         tile.classList.toggle('tile-inactive', !isSelected);
       });
 
-      // Toggle panels
       Object.entries(panels).forEach(([key, el]) => {
         if (key === mode) {
           el.classList.remove('hidden');
@@ -522,7 +554,6 @@
         }
       });
 
-      // Stop resources from inactive modes
       if (mode !== 'camera') stopCamera();
       if (mode !== 'words' && mode !== 'spell') stopAllMic();
       if (continuousMicMode && continuousMicMode !== mode) stopAllMic();
@@ -539,12 +570,12 @@
     });
 
     // =========================================================================
-    // SPEECH SYNTHESIS (Reads Generation Aloud)
+    // SPEECH SYNTHESIS (Reads Short Generation Code Aloud)
     // =========================================================================
     function getGenSpokenPhrase(gen) {
-      if (gen === 'T') return 'Trainer';
-      if (gen === 'E') return 'Energy';
-      return `Generation ${gen}`;
+      if (gen === 'T') return 'T';
+      if (gen === 'E') return 'E';
+      return String(gen);
     }
 
     function speakGeneration(gen, force = false) {
@@ -567,7 +598,7 @@
 
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(phrase);
-        utter.rate = 1.1;
+        utter.rate = 1.15;
         utter.pitch = 1.0;
         const resumeMic = () => {
           suppressSpeechUntil = Date.now() + 450;
@@ -668,6 +699,14 @@
       }
     }
 
+    resetCacheBtn.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(CACHE_KEY);
+        showToast('Cache cleared — reloading Pokédex…');
+      } catch (e) {}
+      setTimeout(() => location.reload(), 400);
+    });
+
     // =========================================================================
     // STRICTLY SEPARATED MATCHING (Words vs. Spelled Letters)
     // =========================================================================
@@ -688,8 +727,11 @@
       });
 
       const letterCount = mapped.filter(Boolean).length;
-      if (parts.length >= 2 && letterCount / parts.length >= 0.7) {
-        return mapped.join('');
+      if (
+        (parts.length >= 2 && letterCount / parts.length >= 0.7) ||
+        (parts.length >= 4 && letterCount >= 3)
+      ) {
+        return mapped.filter(Boolean).join('');
       }
       return '';
     }
@@ -780,10 +822,17 @@
         return findBestPokemon(normalizeText(rawText));
       }
 
-      // 'spell' mode only matches collapsed spelled letters
       const spelled = collapseSpelledLetters(rawText);
-      if (!spelled) return null;
-      return findBestPokemon(spelled);
+      if (spelled) {
+        const direct = findBestPokemon(spelled);
+        if (direct) return direct;
+      }
+
+      const normalized = normalizeText(rawText);
+      if (normalized.length >= 4 && !normalized.includes(' ')) {
+        return findBestPokemon(normalized);
+      }
+      return null;
     }
 
     // =========================================================================
@@ -1106,8 +1155,8 @@
       if (voiceEnabled) {
         try {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance('Voice on');
-          utter.rate = 1.1;
+          const utter = new SpeechSynthesisUtterance('On');
+          utter.rate = 1.15;
           window.speechSynthesis.speak(utter);
         } catch (e) {}
       }
@@ -1116,11 +1165,13 @@
     manualForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const val = manualInput.value.trim();
+      manualInput.value = '';
+      manualInput.focus();
       if (!val) return;
-      const match = matchCardText(val, 'words');
+
+      const match = matchCardText(val, 'words') || matchCardText(val, 'spell');
       if (match) {
         showFlash(match);
-        manualInput.blur();
       } else {
         showToast(`No Pokémon match for "${val}"`);
       }
@@ -1129,7 +1180,6 @@
     window.addEventListener('load', async () => {
       setupSpeechRecognition();
       await loadPokedex();
-      // Camera intentionally NOT started until the user taps the Camera tile
     });
   </script>
 </body>
