@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PokéGen Scanner</title>
+  <!-- Tailwind CSS for clean, responsive mobile-first styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js for client-side OCR in the browser -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+    }
+    /* Viewfinder scanning animation */
+    @keyframes scanline {
+      0% { transform: translateY(0%); opacity: 0.9; }
+      50% { transform: translateY(100%); opacity: 0.4; }
+      100% { transform: translateY(0%); opacity: 0.9; }
+    }
+    .scan-line {
+      animation: scanline 1.6s ease-in-out infinite;
+    }
+    /* Flash overlay pop animation */
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="relative flex flex-col justify-between bg-zinc-950 select-none">
+
+  <!-- Full-Screen Rear Camera Feed -->
+  <video
+    id="camera-video"
+    autoplay
+    playsinline
+    muted
+    class="absolute inset-0 w-full h-full object-cover z-0"
+  ></video>
+
+  <!-- Subtle Dark Vignette Overlay (non-blocking) -->
+  <div class="absolute inset-0 bg-gradient-to-b from-black/65 via-transparent to-black/80 pointer-events-none z-10"></div>
+
+  <!-- Hidden Canvas used to crop and preprocess the viewfinder region for OCR -->
+  <canvas id="ocr-canvas" class="hidden"></canvas>
+
+  <!-- Top Bar: Status, Voice Toggle & Manual Search -->
+  <header class="relative z-20 w-full px-3 pt-3 pb-2 flex flex-col gap-2">
+    <div class="flex items-center justify-between gap-2">
+      <!-- App Title + DB Status Badge -->
+      <div class="flex items-center gap-2 bg-zinc-900/80 backdrop-blur-md border border-zinc-700/60 px-3 py-1.5 rounded-full">
+        <span class="w-2 h-2 rounded-full bg-amber-400" id="status-dot"></span>
+        <span class="text-xs font-semibold tracking-wide text-zinc-100" id="status-text">Loading Pokédex…</span>
+      </div>
+
+      <!-- Voice Readout Toggle -->
+      <button
+        id="voice-toggle"
+        type="button"
+        aria-label="Toggle voice readout"
+        class="flex items-center gap-1.5 bg-zinc-900/80 backdrop-blur-md border border-zinc-700/60 px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-200 active:scale-95 transition"
+      >
+        <span id="voice-icon">🔇</span>
+        <span id="voice-label">Voice Off</span>
+      </button>
+    </div>
+
+    <!-- Quick Manual Search Bar (great for testing without a camera) -->
+    <form id="manual-form" class="flex items-center gap-2 w-full">
+      <input
+        id="manual-input"
+        type="text"
+        placeholder="Test name (e.g. Pikachu, Charizard, Trainer)"
+        autocomplete="off"
+        class="flex-1 bg-zinc-900/85 backdrop-blur-md border border-zinc-700/70 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-400 focus:outline-none focus:border-emerald-400"
+      />
+      <button
+        type="submit"
+        class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-2.5 rounded-xl transition shrink-0"
+      >
+        Go
+      </button>
+    </form>
+  </header>
+
+  <!-- Center/Top Viewfinder Box (aligned where a Pokémon card's name sits) -->
+  <main class="relative z-20 flex-1 flex flex-col items-center justify-start pt-6 px-4 pointer-events-none">
+    <div
+      id="viewfinder-box"
+      class="relative w-full max-w-sm h-20 sm:h-24 rounded-2xl border-2 border-emerald-400/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)] overflow-hidden"
+    >
+      <!-- Corner Accents -->
+      <div class="absolute top-0 left-0 w-5 h-5 border-t-4 border-l-4 border-emerald-300 rounded-tl-xl"></div>
+      <div class="absolute top-0 right-0 w-5 h-5 border-t-4 border-r-4 border-emerald-300 rounded-tr-xl"></div>
+      <div class="absolute bottom-0 left-0 w-5 h-5 border-b-4 border-l-4 border-emerald-300 rounded-bl-xl"></div>
+      <div class="absolute bottom-0 right-0 w-5 h-5 border-b-4 border-r-4 border-emerald-300 rounded-br-xl"></div>
+      <!-- Animated Scan Line (visible when scanning) -->
+      <div id="scan-line" class="hidden absolute inset-x-2 top-0 h-0.5 bg-emerald-300 shadow-[0_0_10px_#34d399] scan-line"></div>
+    </div>
+
+    <p class="mt-3 text-xs font-medium text-zinc-200 bg-black/55 backdrop-blur-sm px-3 py-1 rounded-full">
+      Align the card's <span class="text-emerald-300 font-bold">Name</span> inside the box
+    </p>
+
+    <!-- Subtle Last OCR Preview Pill -->
+    <div id="ocr-debug" class="mt-2 text-[11px] text-zinc-300 bg-black/50 px-2.5 py-0.5 rounded-full hidden">
+      Read: <span id="ocr-debug-text" class="font-mono text-white"></span>
+    </div>
+
+    <!-- Camera Fallback Message (shown if camera permission denied or unavailable) -->
+    <div
+      id="camera-error"
+      class="hidden pointer-events-auto mt-6 max-w-sm w-full bg-zinc-900/95 border border-zinc-700 rounded-2xl p-4 text-center shadow-2xl"
+    >
+      <p class="text-sm font-semibold text-amber-300 mb-1">Camera Unavailable</p>
+      <p id="camera-error-msg" class="text-xs text-zinc-300 mb-3">
+        Allow camera access or use the Photo Upload button / manual search bar above.
+      </p>
+      <button
+        id="retry-camera-btn"
+        type="button"
+        class="bg-zinc-100 text-zinc-900 font-bold text-xs px-4 py-2 rounded-xl active:scale-95 transition"
+      >
+        Retry Camera
+      </button>
+    </div>
+  </main>
+
+  <!-- Bottom Touch-Friendly Controls -->
+  <footer class="relative z-20 w-full px-4 pb-6 pt-3 flex flex-col items-center gap-3">
+    <div class="w-full max-w-sm flex items-center justify-between gap-3">
+      <!-- File / Photo Upload Fallback -->
+      <label
+        for="photo-upload"
+        class="cursor-pointer flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-zinc-900/85 backdrop-blur-md border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span class="text-[10px] font-semibold">Photo</span>
+        <input id="photo-upload" type="file" accept="image/*" capture="environment" class="hidden" />
+      </label>
+
+      <!-- Big Tap-to-Scan Button -->
+      <button
+        id="scan-btn"
+        type="button"
+        class="flex-1 h-16 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-black text-lg tracking-wide shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2"
+      >
+        <span id="scan-btn-text">SCAN</span>
+      </button>
+
+      <!-- Auto-Scan Toggle (Start / Pause continuous OCR) -->
+      <button
+        id="auto-toggle-btn"
+        type="button"
+        class="flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-zinc-900/85 backdrop-blur-md border border-zinc-700 text-zinc-200 active:scale-95 transition shrink-0"
+      >
+        <span id="auto-icon" class="text-lg leading-none mb-0.5">▶</span>
+        <span id="auto-label" class="text-[10px] font-semibold">Auto</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Full-Screen Generation Flash Overlay (Tap anywhere to dismiss) -->
+  <div
+    id="flash-overlay"
+    class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center p-6 text-center cursor-pointer pop-in"
+  >
+    <div id="flash-badge" class="text-sm font-bold uppercase tracking-[0.25em] text-white/85 mb-2">
+      GENERATION
+    </div>
+    <div
+      id="flash-number"
+      class="font-black text-white leading-none drop-shadow-2xl"
+      style="font-size: clamp(10rem, 48vw, 18rem);"
+    >
+      1
+    </div>
+    <div id="flash-name" class="mt-4 text-3xl sm:text-4xl font-extrabold text-white tracking-tight capitalize drop-shadow">
+      Pikachu
+    </div>
+    <div id="flash-dex" class="mt-1.5 text-lg font-semibold text-white/85 font-mono">
+      #0025
+    </div>
+    <div class="mt-8 text-xs font-semibold uppercase tracking-widest text-white/70 bg-black/20 px-4 py-1.5 rounded-full">
+      Tap to scan next
+    </div>
+  </div>
+
+  <!-- Non-Blocking Toast Message Box (replaces alert()) -->
+  <div
+    id="toast"
+    class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-zinc-600 text-zinc-100 text-xs font-semibold px-4 py-2 rounded-full shadow-xl"
+  ></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION & GENERATION METADATA
+    // =========================================================================
+    const CACHE_KEY = 'pokegen_dex_cache_v1';
+    const AUTO_SCAN_INTERVAL_MS = 1300;
+    const FLASH_DURATION_MS = 2300;
+
+    // Distinct vibrant background colors for each Generation, plus Trainer (T) & Energy (E)
+    const GEN_COLORS = {
+      1: '#e11d48', // Gen 1 - Kanto (Crimson)
+      2: '#d97706', // Gen 2 - Johto (Amber Gold)
+      3: '#059669', // Gen 3 - Hoenn (Emerald)
+      4: '#2563eb', // Gen 4 - Sinnoh (Royal Blue)
+      5: '#7c3aed', // Gen 5 - Unova (Violet)
+      6: '#db2777', // Gen 6 - Kalos (Magenta)
+      7: '#0891b2', // Gen 7 - Alola (Cyan)
+      8: '#ea580c', // Gen 8 - Galar/Hisui (Orange)
+      9: '#4f46e5', // Gen 9 - Paldea (Indigo)
+      T: '#334155', // Trainer Card (Slate)
+      E: '#15803d', // Energy Card (Forest Green)
+    };
+
+    // National Pokédex ID -> Generation mapping
+    function dexIdToGen(id) {
+      if (id <= 151) return 1;
+      if (id <= 251) return 2;
+      if (id <= 386) return 3;
+      if (id <= 493) return 4;
+      if (id <= 649) return 5;
+      if (id <= 721) return 6;
+      if (id <= 809) return 7;
+      if (id <= 905) return 8;
+      return 9;
+    }
+
+    // Small built-in fallback dictionary in case user is offline on very first load
+    const FALLBACK_POKEDEX = [
+      { name: 'bulbasaur', id: 1, gen: 1 }, { name: 'charmander', id: 4, gen: 1 },
+      { name: 'charizard', id: 6, gen: 1 }, { name: 'squirtle', id: 7, gen: 1 },
+      { name: 'pikachu', id: 25, gen: 1 }, { name: 'eevee', id: 133, gen: 1 },
+      { name: 'mewtwo', id: 150, gen: 1 }, { name: 'mew', id: 151, gen: 1 },
+      { name: 'chikorita', id: 152, gen: 2 }, { name: 'lugia', id: 249, gen: 2 },
+      { name: 'treecko', id: 252, gen: 3 }, { name: 'rayquaza', id: 384, gen: 3 },
+      { name: 'turtwig', id: 387, gen: 4 }, { name: 'lucario', id: 448, gen: 4 },
+      { name: 'snivy', id: 495, gen: 5 }, { name: 'zoroark', id: 571, gen: 5 },
+      { name: 'froakie', id: 656, gen: 6 }, { name: 'greninja', id: 658, gen: 6 },
+      { name: 'rowlet', id: 722, gen: 7 }, { name: 'mimikyu', id: 778, gen: 7 },
+      { name: 'grookey', id: 810, gen: 8 }, { name: 'zacian', id: 888, gen: 8 },
+      { name: 'sprigatito', id: 906, gen: 9 }, { name: 'miraidon', id: 1008, gen: 9 },
+    ];
+
+    // Card-type keywords for Trainer & Energy detection
+    const TRAINER_KEYWORDS = ['trainer', 'supporter', 'item', 'stadium', 'pokémon tool', 'pokemon tool', 'technical machine'];
+    const ENERGY_KEYWORDS = ['energy', 'basic energy', 'special energy'];
+
+    // Common TCG prefixes/suffixes to strip before matching species name
+    const STRIP_WORDS = [
+      'basic', 'stage 1', 'stage 2', 'vmax', 'vstar', 'ex', 'gx', 'v', 'lv.x', 'break',
+      'radiant', 'shining', 'dark', 'light', 'team rocket', 'alolan', 'galarian', 'hisuian', 'paldean',
+      'mega', 'primal', 'origin forme', 'altered forme', 'hp'
+    ];
+
+    // =========================================================================
+    // APP STATE
+    // =========================================================================
+    let pokedex = [];            // Array of { name, id, gen }
+    let pokedexMap = new Map();  // Exact lowercase name -> { name, id, gen }
+    let ocrWorker = null;
+    let isScanning = false;
+    let autoScanActive = false;
+    let autoScanTimer = null;
+    let flashTimer = null;
+    let voiceEnabled = false;
+    let cameraStream = null;
+    let toastTimer = null;
+
+    // DOM Elements
+    const video = document.getElementById('camera-video');
+    const ocrCanvas = document.getElementById('ocr-canvas');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const voiceToggle = document.getElementById('voice-toggle');
+    const voiceIcon = document.getElementById('voice-icon');
+    const voiceLabel = document.getElementById('voice-label');
+    const manualForm = document.getElementById('manual-form');
+    const manualInput = document.getElementById('manual-input');
+    const viewfinderBox = document.getElementById('viewfinder-box');
+    const scanLine = document.getElementById('scan-line');
+    const ocrDebug = document.getElementById('ocr-debug');
+    const ocrDebugText = document.getElementById('ocr-debug-text');
+    const cameraError = document.getElementById('camera-error');
+    const cameraErrorMsg = document.getElementById('camera-error-msg');
+    const retryCameraBtn = document.getElementById('retry-camera-btn');
+    const scanBtn = document.getElementById('scan-btn');
+    const scanBtnText = document.getElementById('scan-btn-text');
+    const autoToggleBtn = document.getElementById('auto-toggle-btn');
+    const autoIcon = document.getElementById('auto-icon');
+    const autoLabel = document.getElementById('auto-label');
+    const photoUpload = document.getElementById('photo-upload');
+    const flashOverlay = document.getElementById('flash-overlay');
+    const flashBadge = document.getElementById('flash-badge');
+    const flashNumber = document.getElementById('flash-number');
+    const flashName = document.getElementById('flash-name');
+    const flashDex = document.getElementById('flash-dex');
+    const toast = document.getElementById('toast');
+
+    // =========================================================================
+    // UI HELPERS
+    // =========================================================================
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    function setStatus(text, colorClass) {
+      statusText.textContent = text;
+      statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    function speakText(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.15;
+        utter.pitch = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // Ignore speech synthesis errors on restricted browsers
+      }
+    }
+
+    function showFlash(result) {
+      const code = String(result.gen);
+      flashOverlay.style.backgroundColor = GEN_COLORS[result.gen] || '#18181b';
+
+      if (result.gen === 'T') {
+        flashBadge.textContent = 'CARD TYPE';
+        flashNumber.textContent = 'T';
+        flashName.textContent = 'Trainer Card';
+        flashDex.textContent = 'No Generation';
+        speakText('Trainer');
+      } else if (result.gen === 'E') {
+        flashBadge.textContent = 'CARD TYPE';
+        flashNumber.textContent = 'E';
+        flashName.textContent = 'Energy Card';
+        flashDex.textContent = 'No Generation';
+        speakText('Energy');
+      } else {
+        flashBadge.textContent = 'GENERATION';
+        flashNumber.textContent = code;
+        flashName.textContent = result.name;
+        flashDex.textContent = `#${String(result.id).padStart(4, '0')}`;
+        speakText(`Gen ${code}`);
+      }
+
+      flashOverlay.classList.remove('hidden');
+      // Re-trigger pop animation
+      flashOverlay.classList.remove('pop-in');
+      void flashOverlay.offsetWidth;
+      flashOverlay.classList.add('pop-in');
+
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        flashOverlay.classList.add('hidden');
+      }, FLASH_DURATION_MS);
+    }
+
+    flashOverlay.addEventListener('click', () => {
+      clearTimeout(flashTimer);
+      flashOverlay.classList.add('hidden');
+    });
+
+    // =========================================================================
+    // POKÉDEX LOADING & CACHING (PokéAPI -> localStorage)
+    // =========================================================================
+    function buildPokedexIndex(list) {
+      pokedex = list;
+      pokedexMap = new Map();
+      for (const entry of list) {
+        pokedexMap.set(entry.name.toLowerCase(), entry);
+      }
+    }
+
+    async function loadPokedex() {
+      // 1. Try localStorage cache first for instant offline startup
+      try {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length >= 1000) {
+            buildPokedexIndex(parsed);
+            setStatus(`Offline Ready (${parsed.length})`, 'bg-emerald-400');
+            return;
+          }
+        }
+      } catch (e) {
+        // Ignore corrupt cache
+      }
+
+      // 2. Fetch complete 1-1025 list from PokéAPI
+      setStatus('Downloading Pokédex…', 'bg-amber-400');
+      try {
+        const res = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const list = data.results.map((item, index) => {
+          const id = index + 1;
+          // Normalize hyphenated names like "tapu-koko" -> "tapu koko" for OCR matching
+          const cleanName = item.name.replace(/-/g, ' ').toLowerCase();
+          return { name: cleanName, id, gen: dexIdToGen(id) };
+        });
+
+        buildPokedexIndex(list);
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+        } catch (storageErr) {
+          // Storage quota exceeded; still works in memory
+        }
+        setStatus(`Ready (${list.length})`, 'bg-emerald-400');
+      } catch (err) {
+        console.warn('PokéAPI fetch failed, using fallback list:', err);
+        buildPokedexIndex(FALLBACK_POKEDEX);
+        setStatus('Fallback List (Offline)', 'bg-amber-400');
+      }
+    }
+
+    // =========================================================================
+    // FUZZY MATCHING LOGIC (Handles minor OCR typos)
+    // =========================================================================
+    function levenshtein(a, b) {
+      const m = a.length;
+      const n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i <= m; i++) dp[i][0] = i;
+      for (let j = 0; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[m][n];
+    }
+
+    function normalizeText(raw) {
+      let text = (raw || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s'-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      for (const word of STRIP_WORDS) {
+        const re = new RegExp(`\\b${word}\\b`, 'gi');
+        text = text.replace(re, ' ');
+      }
+      return text.replace(/\s+/g, ' ').trim();
+    }
+
+    function matchCardText(rawText) {
+      if (!rawText) return null;
+      const lower = rawText.toLowerCase();
+
+      // 1. Detect Trainer / Energy cards first
+      for (const kw of ENERGY_KEYWORDS) {
+        if (lower.includes(kw)) return { name: 'Energy', id: null, gen: 'E' };
+      }
+      for (const kw of TRAINER_KEYWORDS) {
+        if (lower.includes(kw)) return { name: 'Trainer', id: null, gen: 'T' };
+      }
+
+      const cleaned = normalizeText(rawText);
+      if (!cleaned || cleaned.length < 3) return null;
+
+      // 2. Exact match
+      if (pokedexMap.has(cleaned)) {
+        return pokedexMap.get(cleaned);
+      }
+
+      // 3. Substring match (prefer longest matching Pokémon name to avoid e.g. "Mew" matching "Mewtwo")
+      let bestSub = null;
+      for (const entry of pokedex) {
+        if (entry.name.length >= 3 && cleaned.includes(entry.name)) {
+          if (!bestSub || entry.name.length > bestSub.name.length) {
+            bestSub = entry;
+          }
+        }
+      }
+      if (bestSub) return bestSub;
+
+      // 4. Fuzzy match against individual words / full string
+      const tokens = cleaned.split(' ').filter(t => t.length >= 3);
+      const candidates = [cleaned, ...tokens];
+      let bestMatch = null;
+      let bestDist = Infinity;
+
+      for (const candidate of candidates) {
+        const maxAllowed = candidate.length <= 5 ? 1 : candidate.length <= 8 ? 2 : 3;
+        for (const entry of pokedex) {
+          if (Math.abs(entry.name.length - candidate.length) > maxAllowed) continue;
+          const dist = levenshtein(candidate, entry.name);
+          if (dist <= maxAllowed && dist < bestDist) {
+            bestDist = dist;
+            bestMatch = entry;
+          }
+        }
+      }
+      return bestMatch;
+    }
+
+    // =========================================================================
+    // CAMERA SETUP
+    // =========================================================================
+    async function startCamera() {
+      cameraError.classList.add('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Photo Upload or manual search.';
+        cameraError.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => t.stop());
+        }
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+        video.srcObject = cameraStream;
+        await video.play();
+      } catch (err) {
+        console.warn('Camera error:', err);
+        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Photo Upload or manual search.';
+        cameraError.classList.remove('hidden');
+      }
+    }
+
+    retryCameraBtn.addEventListener('click', startCamera);
+
+    // =========================================================================
+    // TESSERACT.JS OCR ENGINE
+    // =========================================================================
+    async function ensureOcrWorker() {
+      if (ocrWorker) return ocrWorker;
+      setStatus('Loading OCR…', 'bg-amber-400');
+      ocrWorker = await Tesseract.createWorker('eng');
+      await ocrWorker.setParameters({
+        tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 '-",
+      });
+      setStatus(`Ready (${pokedex.length})`, 'bg-emerald-400');
+      return ocrWorker;
+    }
+
+    // Crop the viewfinder region out of the live video frame for faster, cleaner OCR
+    function captureViewfinderCanvas() {
+      if (!video.videoWidth || !video.videoHeight) return null;
+
+      const vRect = video.getBoundingClientRect();
+      const bRect = viewfinderBox.getBoundingClientRect();
+
+      // Calculate scale factor for object-fit: cover
+      const scale = Math.max(vRect.width / video.videoWidth, vRect.height / video.videoHeight);
+      const displayedW = video.videoWidth * scale;
+      const displayedH = video.videoHeight * scale;
+      const offsetX = (vRect.width - displayedW) / 2;
+      const offsetY = (vRect.height - displayedH) / 2;
+
+      const sx = Math.max(0, (bRect.left - vRect.left - offsetX) / scale);
+      const sy = Math.max(0, (bRect.top - vRect.top - offsetY) / scale);
+      const sw = Math.min(video.videoWidth - sx, bRect.width / scale);
+      const sh = Math.min(video.videoHeight - sy, bRect.height / scale);
+
+      ocrCanvas.width = Math.max(1, Math.round(sw));
+      ocrCanvas.height = Math.max(1, Math.round(sh));
+      const ctx = ocrCanvas.getContext('2d');
+      // High-contrast grayscale improves card title OCR dramatically
+      ctx.filter = 'grayscale(100%) contrast(155%)';
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
+      return ocrCanvas;
+    }
+
+    async function runScan(imageSource = null, silentOnMiss = false) {
+      if (isScanning) return;
+      isScanning = true;
+      scanLine.classList.remove('hidden');
+      if (!silentOnMiss) scanBtnText.textContent = 'READING…';
+
+      try {
+        const source = imageSource || captureViewfinderCanvas();
+        if (!source) {
+          if (!silentOnMiss) showToast('Camera not ready yet — try Photo Upload.');
+          return;
+        }
+
+        const worker = await ensureOcrWorker();
+        const { data: { text } } = await worker.recognize(source);
+        const trimmed = (text || '').replace(/\s+/g, ' ').trim();
+
+        if (trimmed) {
+          ocrDebugText.textContent = trimmed.slice(0, 32);
+          ocrDebug.classList.remove('hidden');
+        }
+
+        const match = matchCardText(trimmed);
+        if (match) {
+          showFlash(match);
+        } else if (!silentOnMiss) {
+          showToast(trimmed ? `No match for "${trimmed.slice(0, 20)}"` : 'No text detected');
+        }
+      } catch (err) {
+        console.error('OCR error:', err);
+        if (!silentOnMiss) showToast('Scan failed — try again');
+      } finally {
+        isScanning = false;
+        if (!autoScanActive) scanLine.classList.add('hidden');
+        scanBtnText.textContent = 'SCAN';
+      }
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    scanBtn.addEventListener('click', () => {
+      runScan(null, false);
+    });
+
+    autoToggleBtn.addEventListener('click', () => {
+      autoScanActive = !autoScanActive;
+      if (autoScanActive) {
+        autoIcon.textContent = '⏸';
+        autoLabel.textContent = 'Pause';
+        autoToggleBtn.classList.add('border-emerald-400', 'text-emerald-300');
+        scanLine.classList.remove('hidden');
+        showToast('Auto-scan started');
+        autoScanTimer = setInterval(() => {
+          // Skip tick if flash overlay is currently visible
+          if (flashOverlay.classList.contains('hidden')) {
+            runScan(null, true);
+          }
+        }, AUTO_SCAN_INTERVAL_MS);
+      } else {
+        autoIcon.textContent = '▶';
+        autoLabel.textContent = 'Auto';
+        autoToggleBtn.classList.remove('border-emerald-400', 'text-emerald-300');
+        scanLine.classList.add('hidden');
+        clearInterval(autoScanTimer);
+        showToast('Auto-scan paused');
+      }
+    });
+
+    voiceToggle.addEventListener('click', () => {
+      voiceEnabled = !voiceEnabled;
+      voiceIcon.textContent = voiceEnabled ? '🔊' : '🔇';
+      voiceLabel.textContent = voiceEnabled ? 'Voice On' : 'Voice Off';
+      voiceToggle.classList.toggle('border-emerald-400', voiceEnabled);
+      if (voiceEnabled) speakText('Voice on');
+    });
+
+    manualForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = manualInput.value.trim();
+      if (!val) return;
+      const match = matchCardText(val);
+      if (match) {
+        showFlash(match);
+        manualInput.blur();
+      } else {
+        showToast(`No Pokémon match for "${val}"`);
+      }
+    });
+
+    photoUpload.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const imgUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        // Crop top 22% of uploaded card photo where the name typically sits
+        const cropW = img.width;
+        const cropH = Math.round(img.height * 0.25);
+        ocrCanvas.width = cropW;
+        ocrCanvas.height = cropH;
+        const ctx = ocrCanvas.getContext('2d');
+        ctx.filter = 'grayscale(100%) contrast(150%)';
+        ctx.drawImage(img, 0, 0, cropW, cropH, 0, 0, cropW, cropH);
+        URL.revokeObjectURL(imgUrl);
+        await runScan(ocrCanvas, false);
+      };
+      img.src = imgUrl;
+      photoUpload.value = '';
+    });
+
+    // =========================================================================
+    // INITIALIZE APP
+    // =========================================================================
+    window.addEventListener('load', async () => {
+      await loadPokedex();
+      startCamera();
+    });
+  </script>
+</body>
+</html>
