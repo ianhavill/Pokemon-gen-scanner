@@ -84,7 +84,7 @@
       </button>
     </div>
 
-    <!-- Quick Manual Search Bar + Voice Recognition Button -->
+    <!-- Quick Manual Search Bar + Voice Recognition Buttons -->
     <form id="manual-form" class="flex items-center gap-2 w-full">
       <input
         id="manual-input"
@@ -96,15 +96,24 @@
       <button
         id="mic-btn"
         type="button"
-        aria-label="Speak Pokémon name"
-        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3.5 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1.5"
+        aria-label="Speak Pokémon name once"
+        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1"
       >
         <span id="mic-icon">🎙️</span>
         <span id="mic-label">Mic</span>
       </button>
       <button
+        id="live-mic-btn"
+        type="button"
+        aria-label="Toggle always-on voice listening"
+        class="bg-zinc-900/85 hover:bg-zinc-800 active:scale-95 border border-zinc-700/70 text-zinc-100 font-bold text-sm px-3 py-2.5 rounded-xl transition shrink-0 flex items-center gap-1"
+      >
+        <span id="live-mic-icon">∞</span>
+        <span id="live-mic-label">Live</span>
+      </button>
+      <button
         type="submit"
-        class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-2.5 rounded-xl transition shrink-0"
+        class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-3.5 py-2.5 rounded-xl transition shrink-0"
       >
         Go
       </button>
@@ -142,7 +151,7 @@
     >
       <p class="text-sm font-semibold text-amber-300 mb-1">Camera Unavailable</p>
       <p id="camera-error-msg" class="text-xs text-zinc-300 mb-3">
-        Allow camera access, use Mic, Photo Upload, or manual search above.
+        Allow camera access, use Mic / Live Mic, Photo Upload, or manual search above.
       </p>
       <button
         id="retry-camera-btn"
@@ -229,6 +238,7 @@
     const CACHE_KEY = 'pokegen_dex_cache_v1';
     const AUTO_SCAN_INTERVAL_MS = 1300;
     const FLASH_DURATION_MS = 2300;
+    const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
 
     // Distinct vibrant background colors for each Generation, plus Trainer (T) & Energy (E)
     const GEN_COLORS = {
@@ -301,6 +311,11 @@
     let toastTimer = null;
     let speechRec = null;
     let isListening = false;
+    let continuousMicEnabled = false;
+    let restartingMic = false;
+    let suppressSpeechUntil = 0;
+    let lastSpokenKey = '';
+    let lastSpokenAt = 0;
 
     // DOM Elements
     const video = document.getElementById('camera-video');
@@ -313,8 +328,9 @@
     const manualForm = document.getElementById('manual-form');
     const manualInput = document.getElementById('manual-input');
     const micBtn = document.getElementById('mic-btn');
-    const micIcon = document.getElementById('mic-icon');
     const micLabel = document.getElementById('mic-label');
+    const liveMicBtn = document.getElementById('live-mic-btn');
+    const liveMicLabel = document.getElementById('live-mic-label');
     const viewfinderBox = document.getElementById('viewfinder-box');
     const scanLine = document.getElementById('scan-line');
     const ocrDebug = document.getElementById('ocr-debug');
@@ -336,7 +352,7 @@
     const toast = document.getElementById('toast');
 
     // =========================================================================
-    // UI HELPERS
+    // UI & SPEECH SYNTHESIS HELPERS
     // =========================================================================
     function showToast(message) {
       toast.textContent = message;
@@ -350,13 +366,48 @@
       statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
     }
 
-    function speakText(text) {
-      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    function getGenSpokenPhrase(gen) {
+      if (gen === 'T') return 'Trainer';
+      if (gen === 'E') return 'Energy';
+      return `Generation ${gen}`;
+    }
+
+    function speakGeneration(gen, force = false) {
+      if (!('speechSynthesis' in window)) return;
+      if (!voiceEnabled && !force) return;
+
+      const phrase = getGenSpokenPhrase(gen);
+      const now = Date.now();
+      if (!force && phrase === lastSpokenKey && now - lastSpokenAt < DUPLICATE_SPEECH_COOLDOWN_MS) {
+        return;
+      }
+      lastSpokenKey = phrase;
+      lastSpokenAt = now;
+
       try {
+        // Prevent continuous mic from picking up the app's own spoken generation number
+        const wasContinuous = continuousMicEnabled;
+        if (wasContinuous && speechRec && isListening) {
+          restartingMic = true;
+          try { speechRec.stop(); } catch (e) {}
+        }
+
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.rate = 1.15;
+        const utter = new SpeechSynthesisUtterance(phrase);
+        utter.rate = 1.1;
         utter.pitch = 1.0;
+        utter.onend = () => {
+          suppressSpeechUntil = Date.now() + 450;
+          if (continuousMicEnabled && speechRec && !isListening) {
+            safeStartSpeechRec(true);
+          }
+        };
+        utter.onerror = () => {
+          suppressSpeechUntil = Date.now() + 450;
+          if (continuousMicEnabled && speechRec && !isListening) {
+            safeStartSpeechRec(true);
+          }
+        };
         window.speechSynthesis.speak(utter);
       } catch (e) {
         // Ignore speech synthesis errors on restricted browsers
@@ -372,19 +423,19 @@
         flashNumber.textContent = 'T';
         flashName.textContent = 'Trainer Card';
         flashDex.textContent = 'No Generation';
-        speakText('Trainer');
+        speakGeneration('T');
       } else if (result.gen === 'E') {
         flashBadge.textContent = 'CARD TYPE';
         flashNumber.textContent = 'E';
         flashName.textContent = 'Energy Card';
         flashDex.textContent = 'No Generation';
-        speakText('Energy');
+        speakGeneration('E');
       } else {
         flashBadge.textContent = 'GENERATION';
         flashNumber.textContent = code;
         flashName.textContent = result.name;
         flashDex.textContent = `#${String(result.id).padStart(4, '0')}`;
-        speakText(`Gen ${code}`);
+        speakGeneration(result.gen);
       }
 
       flashOverlay.classList.remove('hidden');
@@ -541,19 +592,34 @@
     }
 
     // =========================================================================
-    // VOICE RECOGNITION (Web Speech API -> matchCardText -> showFlash)
+    // VOICE RECOGNITION (Single-shot Mic + Always-On Live Mic)
     // =========================================================================
-    function setMicListeningState(listening) {
-      isListening = listening;
-      micLabel.textContent = listening ? 'Listen' : 'Mic';
-      micBtn.classList.toggle('border-emerald-400', listening);
-      micBtn.classList.toggle('text-emerald-300', listening);
+    function syncMicButtons() {
+      micLabel.textContent = (!continuousMicEnabled && isListening) ? 'Stop' : 'Mic';
+      micBtn.classList.toggle('border-emerald-400', !continuousMicEnabled && isListening);
+      micBtn.classList.toggle('text-emerald-300', !continuousMicEnabled && isListening);
+
+      liveMicLabel.textContent = continuousMicEnabled ? 'On' : 'Live';
+      liveMicBtn.classList.toggle('border-emerald-400', continuousMicEnabled);
+      liveMicBtn.classList.toggle('text-emerald-300', continuousMicEnabled);
+    }
+
+    function safeStartSpeechRec(continuous) {
+      if (!speechRec) return;
+      speechRec.continuous = continuous;
+      try {
+        restartingMic = false;
+        speechRec.start();
+      } catch (e) {
+        // Already started or blocked
+      }
     }
 
     function setupSpeechRecognition() {
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
         micBtn.classList.add('opacity-50');
+        liveMicBtn.classList.add('opacity-50');
         return;
       }
 
@@ -563,38 +629,67 @@
       speechRec.maxAlternatives = 3;
 
       speechRec.onstart = () => {
-        setMicListeningState(true);
-        showToast('Listening for Pokémon name…');
+        isListening = true;
+        restartingMic = false;
+        syncMicButtons();
+        if (!continuousMicEnabled) {
+          showToast('Listening for Pokémon name…');
+        }
       };
 
       speechRec.onresult = (event) => {
-        const transcript = Array.from(event.results[0])
-          .map((alt) => alt.transcript)
-          .join(' ');
-        const trimmed = transcript.trim();
+        if (Date.now() < suppressSpeechUntil) return;
+        if (window.speechSynthesis && window.speechSynthesis.speaking) return;
 
-        if (trimmed) {
-          manualInput.value = event.results[0][0].transcript.trim();
-          ocrDebugText.textContent = trimmed.slice(0, 32);
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (!result.isFinal) continue;
+
+          const transcript = Array.from(result)
+            .map((alt) => alt.transcript)
+            .join(' ')
+            .trim();
+          if (!transcript) continue;
+
+          manualInput.value = result[0].transcript.trim();
+          ocrDebugText.textContent = transcript.slice(0, 32);
           ocrDebug.classList.remove('hidden');
-        }
 
-        const match = matchCardText(trimmed);
-        if (match) {
-          showFlash(match);
-        } else {
-          showToast(trimmed ? `No match for "${trimmed.slice(0, 20)}"` : 'No speech detected');
+          const match = matchCardText(transcript);
+          if (match) {
+            showFlash(match);
+          } else if (!continuousMicEnabled) {
+            showToast(`No match for "${transcript.slice(0, 20)}"`);
+          }
         }
       };
 
       speechRec.onerror = (event) => {
-        if (event.error !== 'no-speech') {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          continuousMicEnabled = false;
+          showToast('Microphone permission denied');
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted' && !continuousMicEnabled) {
           showToast(`Mic error: ${event.error}`);
         }
       };
 
       speechRec.onend = () => {
-        setMicListeningState(false);
+        isListening = false;
+        syncMicButtons();
+
+        if (restartingMic) {
+          restartingMic = false;
+          return;
+        }
+
+        // Browsers routinely drop continuous sessions after pauses; restart while Live Mic is on
+        if (continuousMicEnabled) {
+          setTimeout(() => {
+            if (continuousMicEnabled && !isListening && !(window.speechSynthesis && window.speechSynthesis.speaking)) {
+              safeStartSpeechRec(true);
+            }
+          }, 180);
+        }
       };
     }
 
@@ -603,14 +698,43 @@
         showToast('Speech recognition is not supported in this browser');
         return;
       }
+      if (continuousMicEnabled) {
+        continuousMicEnabled = false;
+        speechRec.stop();
+        syncMicButtons();
+        showToast('Live mic off');
+        return;
+      }
       if (isListening) {
         speechRec.stop();
         return;
       }
-      try {
-        speechRec.start();
-      } catch (e) {
-        setMicListeningState(false);
+      safeStartSpeechRec(false);
+    });
+
+    liveMicBtn.addEventListener('click', () => {
+      if (!speechRec) {
+        showToast('Speech recognition is not supported in this browser');
+        return;
+      }
+      if (continuousMicEnabled) {
+        continuousMicEnabled = false;
+        restartingMic = false;
+        try { speechRec.stop(); } catch (e) {}
+        syncMicButtons();
+        showToast('Always-on mic paused');
+      } else {
+        continuousMicEnabled = true;
+        // Enable voice readout automatically when turning on hands-free Live Mic if still off
+        if (!voiceEnabled) {
+          voiceEnabled = true;
+          voiceIcon.textContent = '🔊';
+          voiceLabel.textContent = 'Voice On';
+          voiceToggle.classList.add('border-emerald-400');
+        }
+        syncMicButtons();
+        showToast('Always-on mic enabled');
+        safeStartSpeechRec(true);
       }
     });
 
@@ -620,7 +744,7 @@
     async function startCamera() {
       cameraError.classList.add('hidden');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Mic, Photo Upload, or manual search.';
+        cameraErrorMsg.textContent = 'Your browser does not support camera access. Use Mic, Live Mic, Photo Upload, or manual search.';
         cameraError.classList.remove('hidden');
         return;
       }
@@ -641,7 +765,7 @@
         await video.play();
       } catch (err) {
         console.warn('Camera error:', err);
-        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Mic, Photo Upload, or manual search.';
+        cameraErrorMsg.textContent = 'Camera permission denied or unavailable. Use Mic, Live Mic, Photo Upload, or manual search.';
         cameraError.classList.remove('hidden');
       }
     }
@@ -760,7 +884,14 @@
       voiceIcon.textContent = voiceEnabled ? '🔊' : '🔇';
       voiceLabel.textContent = voiceEnabled ? 'Voice On' : 'Voice Off';
       voiceToggle.classList.toggle('border-emerald-400', voiceEnabled);
-      if (voiceEnabled) speakText('Voice on');
+      if (voiceEnabled) {
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance('Voice on');
+          utter.rate = 1.1;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
     });
 
     manualForm.addEventListener('submit', (e) => {
