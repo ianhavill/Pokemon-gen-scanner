@@ -194,30 +194,42 @@
       </button>
     </section>
 
-    <!-- PANEL 3: TYPE (Manual Search Mode) -->
+    <!-- PANEL 3: TYPE (Manual Search Mode with Live Forms Dropdown) -->
     <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col gap-3">
       <div class="text-center">
         <h1 class="text-base font-extrabold text-white">Type Name</h1>
         <p class="text-xs text-zinc-400 mt-1">
-          Enter a Pokémon name, spelled letters, <span class="text-zinc-200">Trainer</span>, or <span class="text-zinc-200">Energy</span>.
+          Type any Pokémon or form, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
         </p>
       </div>
 
-      <form id="manual-form" class="flex items-center gap-2 w-full">
-        <input
-          id="manual-input"
-          type="text"
-          placeholder="e.g. Pikachu, Shaymin, Oricorio"
-          autocomplete="off"
-          class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
-        />
-        <button
-          type="submit"
-          class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-3 rounded-xl transition shrink-0"
-        >
-          Go
-        </button>
-      </form>
+      <div class="relative w-full">
+        <form id="manual-form" class="flex items-center gap-2 w-full" autocomplete="off">
+          <input
+            id="manual-input"
+            type="text"
+            placeholder="e.g. Shaymin, Oricorio, Pikachu"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="autocomplete-list"
+            class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
+          />
+          <button
+            type="submit"
+            class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-3 rounded-xl transition shrink-0"
+          >
+            Go
+          </button>
+        </form>
+
+        <!-- Live Autocomplete Dropdown (shows base species + all forms) -->
+        <ul
+          id="autocomplete-list"
+          role="listbox"
+          class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-64 overflow-y-auto rounded-2xl bg-zinc-950/98 border border-zinc-700 shadow-2xl divide-y divide-zinc-800/80"
+        ></ul>
+      </div>
     </section>
 
     <!-- PANEL 4: CAMERA (Hidden & Off Until Selected) -->
@@ -334,10 +346,11 @@
     // =========================================================================
     // CONFIGURATION & GENERATION METADATA
     // =========================================================================
-    const CACHE_KEY = 'pokegen_dex_cache_v1';
+    const CACHE_KEY = 'pokegen_dex_cache_v3'; // v3 stores species + all forms
     const AUTO_SCAN_INTERVAL_MS = 1300;
     const FLASH_DURATION_MS = 2300;
     const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
+    const MAX_DROPDOWN_ITEMS = 40;
 
     const GEN_COLORS = {
       1: '#e11d48',
@@ -366,20 +379,40 @@
     }
 
     const FALLBACK_POKEDEX = [
-      { name: 'bulbasaur', id: 1, gen: 1 }, { name: 'charmander', id: 4, gen: 1 },
-      { name: 'charizard', id: 6, gen: 1 }, { name: 'squirtle', id: 7, gen: 1 },
-      { name: 'pikachu', id: 25, gen: 1 }, { name: 'horsea', id: 116, gen: 1 },
-      { name: 'eevee', id: 133, gen: 1 }, { name: 'mewtwo', id: 150, gen: 1 },
-      { name: 'mew', id: 151, gen: 1 }, { name: 'chikorita', id: 152, gen: 2 },
-      { name: 'lugia', id: 249, gen: 2 }, { name: 'treecko', id: 252, gen: 3 },
-      { name: 'rayquaza', id: 384, gen: 3 }, { name: 'turtwig', id: 387, gen: 4 },
-      { name: 'lucario', id: 448, gen: 4 }, { name: 'shaymin', id: 492, gen: 4 },
-      { name: 'snivy', id: 495, gen: 5 }, { name: 'zoroark', id: 571, gen: 5 },
-      { name: 'froakie', id: 656, gen: 6 }, { name: 'greninja', id: 658, gen: 6 },
-      { name: 'rowlet', id: 722, gen: 7 }, { name: 'oricorio', id: 741, gen: 7 },
-      { name: 'mimikyu', id: 778, gen: 7 }, { name: 'grookey', id: 810, gen: 8 },
-      { name: 'zacian', id: 888, gen: 8 }, { name: 'sprigatito', id: 906, gen: 9 },
-      { name: 'dipplin', id: 1011, gen: 9 }, { name: 'miraidon', id: 1008, gen: 9 },
+      { name: 'bulbasaur', label: 'Bulbasaur', id: 1, gen: 1, isForm: false },
+      { name: 'charmander', label: 'Charmander', id: 4, gen: 1, isForm: false },
+      { name: 'charizard', label: 'Charizard', id: 6, gen: 1, isForm: false },
+      { name: 'squirtle', label: 'Squirtle', id: 7, gen: 1, isForm: false },
+      { name: 'pikachu', label: 'Pikachu', id: 25, gen: 1, isForm: false },
+      { name: 'horsea', label: 'Horsea', id: 116, gen: 1, isForm: false },
+      { name: 'eevee', label: 'Eevee', id: 133, gen: 1, isForm: false },
+      { name: 'mewtwo', label: 'Mewtwo', id: 150, gen: 1, isForm: false },
+      { name: 'mew', label: 'Mew', id: 151, gen: 1, isForm: false },
+      { name: 'chikorita', label: 'Chikorita', id: 152, gen: 2, isForm: false },
+      { name: 'lugia', label: 'Lugia', id: 249, gen: 2, isForm: false },
+      { name: 'treecko', label: 'Treecko', id: 252, gen: 3, isForm: false },
+      { name: 'rayquaza', label: 'Rayquaza', id: 384, gen: 3, isForm: false },
+      { name: 'turtwig', label: 'Turtwig', id: 387, gen: 4, isForm: false },
+      { name: 'lucario', label: 'Lucario', id: 448, gen: 4, isForm: false },
+      { name: 'shaymin', label: 'Shaymin', id: 492, gen: 4, isForm: false },
+      { name: 'shaymin land', label: 'Shaymin (Land)', id: 492, gen: 4, isForm: true },
+      { name: 'shaymin sky', label: 'Shaymin (Sky)', id: 492, gen: 4, isForm: true },
+      { name: 'snivy', label: 'Snivy', id: 495, gen: 5, isForm: false },
+      { name: 'zoroark', label: 'Zoroark', id: 571, gen: 5, isForm: false },
+      { name: 'froakie', label: 'Froakie', id: 656, gen: 6, isForm: false },
+      { name: 'greninja', label: 'Greninja', id: 658, gen: 6, isForm: false },
+      { name: 'rowlet', label: 'Rowlet', id: 722, gen: 7, isForm: false },
+      { name: 'oricorio', label: 'Oricorio', id: 741, gen: 7, isForm: false },
+      { name: 'oricorio baile', label: 'Oricorio (Baile)', id: 741, gen: 7, isForm: true },
+      { name: 'oricorio pom pom', label: 'Oricorio (Pom-Pom)', id: 741, gen: 7, isForm: true },
+      { name: 'oricorio pau', label: 'Oricorio (Pa\'u)', id: 741, gen: 7, isForm: true },
+      { name: 'oricorio sensu', label: 'Oricorio (Sensu)', id: 741, gen: 7, isForm: true },
+      { name: 'mimikyu', label: 'Mimikyu', id: 778, gen: 7, isForm: false },
+      { name: 'grookey', label: 'Grookey', id: 810, gen: 8, isForm: false },
+      { name: 'zacian', label: 'Zacian', id: 888, gen: 8, isForm: false },
+      { name: 'sprigatito', label: 'Sprigatito', id: 906, gen: 9, isForm: false },
+      { name: 'dipplin', label: 'Dipplin', id: 1011, gen: 9, isForm: false },
+      { name: 'miraidon', label: 'Miraidon', id: 1008, gen: 9, isForm: false },
     ];
 
     const TRAINER_KEYWORDS = ['trainer', 'supporter', 'item', 'stadium', 'pokémon tool', 'pokemon tool', 'technical machine'];
@@ -397,40 +430,25 @@
       mike: 'm', november: 'n', oscar: 'o', papa: 'p', quebec: 'q', romeo: 'r',
       sierra: 's', tango: 't', uniform: 'u', victor: 'v', whiskey: 'w', xray: 'x',
       'x-ray': 'x', yankee: 'y', zulu: 'z',
-      aye: 'a', eh: 'a',
-      bee: 'b', be: 'b',
-      see: 'c', sea: 'c', si: 'c',
-      dee: 'd', di: 'd',
-      ee: 'e',
-      ef: 'f', eff: 'f',
-      gee: 'g', ji: 'g',
-      aitch: 'h', age: 'h',
-      eye: 'i',
-      jay: 'j',
-      kay: 'k', okay: 'k',
-      el: 'l', elle: 'l', hell: 'l',
-      em: 'm', am: 'm',
-      en: 'n', an: 'n', in: 'n',
-      oh: 'o', owe: 'o',
-      pea: 'p', pee: 'p',
-      cue: 'q', queue: 'q', kew: 'q',
-      are: 'r', ar: 'r', our: 'r',
-      ess: 's', es: 's',
-      tee: 't', tea: 't', ti: 't',
-      you: 'u', ew: 'u', ugh: 'u',
-      vee: 'v', we: 'v',
-      doubleu: 'w', dubai: 'w',
-      ex: 'x', eks: 'x',
-      why: 'y', wye: 'y', wi: 'y',
-      zee: 'z', zed: 'z', ze: 'z'
+      aye: 'a', eh: 'a', bee: 'b', be: 'b', see: 'c', sea: 'c', si: 'c',
+      dee: 'd', di: 'd', ee: 'e', ef: 'f', eff: 'f', gee: 'g', ji: 'g',
+      aitch: 'h', age: 'h', eye: 'i', jay: 'j', kay: 'k', okay: 'k',
+      el: 'l', elle: 'l', hell: 'l', em: 'm', am: 'm', en: 'n', an: 'n',
+      in: 'n', oh: 'o', owe: 'o', pea: 'p', pee: 'p', cue: 'q', queue: 'q',
+      kew: 'q', are: 'r', ar: 'r', our: 'r', ess: 's', es: 's', tee: 't',
+      tea: 't', ti: 't', you: 'u', ew: 'u', ugh: 'u', vee: 'v', we: 'v',
+      doubleu: 'w', dubai: 'w', ex: 'x', eks: 'x', why: 'y', wye: 'y',
+      wi: 'y', zee: 'z', zed: 'z', ze: 'z'
     };
 
     // =========================================================================
     // APP STATE
     // =========================================================================
     let activeMode = 'words';      // 'words' | 'spell' | 'type' | 'camera'
-    let pokedex = [];
-    let pokedexMap = new Map();
+    let pokedex = [];            // All species + form entries
+    let pokedexMap = new Map();  // Lookup key -> entry
+    let dropdownMatches = [];    // Current filtered dropdown entries
+    let activeDropdownIdx = -1;  // Keyboard-selected dropdown row
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -441,7 +459,7 @@
     let toastTimer = null;
     let speechRec = null;
     let isListening = false;
-    let continuousMicMode = null;  // null | 'words' | 'spell'
+    let continuousMicMode = null;
     let currentUtteranceMode = 'words';
     let restartingMic = false;
     let suppressSpeechUntil = 0;
@@ -473,6 +491,7 @@
 
     const manualForm = document.getElementById('manual-form');
     const manualInput = document.getElementById('manual-input');
+    const autocompleteList = document.getElementById('autocomplete-list');
 
     const video = document.getElementById('camera-video');
     const ocrCanvas = document.getElementById('ocr-canvas');
@@ -507,6 +526,15 @@
     function setStatus(text, colorClass) {
       statusText.textContent = text;
       statusDot.className = `w-2 h-2 rounded-full shrink-0 ${colorClass}`;
+    }
+
+    function formatDisplayName(slug, isBaseSpecies = false) {
+      const words = slug.replace(/-/g, ' ').split(' ').filter(Boolean);
+      const title = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+      if (isBaseSpecies || words.length <= 1) return title;
+      const base = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+      const form = words.slice(1).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+      return `${base} (${form})`;
     }
 
     function stopCamera() {
@@ -557,11 +585,15 @@
       if (mode !== 'camera') stopCamera();
       if (mode !== 'words' && mode !== 'spell') stopAllMic();
       if (continuousMicMode && continuousMicMode !== mode) stopAllMic();
+      if (mode !== 'type') hideDropdown();
 
       if (mode === 'camera') {
         startCamera();
       } else if (mode === 'type') {
-        setTimeout(() => manualInput.focus(), 100);
+        setTimeout(() => {
+          manualInput.focus();
+          renderDropdown(manualInput.value);
+        }, 100);
       }
     }
 
@@ -570,7 +602,7 @@
     });
 
     // =========================================================================
-    // SPEECH SYNTHESIS (Reads Short Generation Code Aloud)
+    // SPEECH SYNTHESIS
     // =========================================================================
     function getGenSpokenPhrase(gen) {
       if (gen === 'T') return 'T';
@@ -631,7 +663,7 @@
       } else {
         flashBadge.textContent = 'GENERATION';
         flashNumber.textContent = code;
-        flashName.textContent = result.name;
+        flashName.textContent = result.label || result.name;
         flashDex.textContent = `#${String(result.id).padStart(4, '0')}`;
         speakGeneration(result.gen);
       }
@@ -653,14 +685,22 @@
     });
 
     // =========================================================================
-    // POKÉDEX LOADING & CACHING
+    // POKÉDEX LOADING & CACHING (Species + All Forms)
     // =========================================================================
     function buildPokedexIndex(list) {
       pokedex = list;
       pokedexMap = new Map();
       for (const entry of list) {
-        pokedexMap.set(entry.name.toLowerCase(), entry);
+        const lower = entry.name.toLowerCase();
+        if (!pokedexMap.has(lower)) pokedexMap.set(lower, entry);
+        const compact = lower.replace(/[^a-z0-9]/g, '');
+        if (compact && !pokedexMap.has(compact)) pokedexMap.set(compact, entry);
       }
+    }
+
+    function parseSpeciesIdFromUrl(url) {
+      const m = (url || '').match(/\/pokemon-species\/(\d+)\//);
+      return m ? Number(m[1]) : null;
     }
 
     async function loadPokedex() {
@@ -676,17 +716,63 @@
         }
       } catch (e) {}
 
-      setStatus('Downloading Pokédex…', 'bg-amber-400');
+      setStatus('Downloading Pokédex & Forms…', 'bg-amber-400');
       try {
-        const res = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+        const [speciesRes, formsRes] = await Promise.all([
+          fetch('https://pokeapi.co/api/v2/pokemon-species?limit=1025'),
+          fetch('https://pokeapi.co/api/v2/pokemon?limit=1500'),
+        ]);
+        if (!speciesRes.ok) throw new Error(`Species HTTP ${speciesRes.status}`);
 
-        const list = data.results.map((item, index) => {
+        const speciesData = await speciesRes.json();
+        const speciesById = new Map();
+        const speciesByName = new Map();
+        const list = [];
+
+        speciesData.results.forEach((item, index) => {
           const id = index + 1;
           const cleanName = item.name.replace(/-/g, ' ').toLowerCase();
-          return { name: cleanName, id, gen: dexIdToGen(id) };
+          const entry = {
+            name: cleanName,
+            slug: item.name.toLowerCase(),
+            label: formatDisplayName(item.name, true),
+            id,
+            gen: dexIdToGen(id),
+            isForm: false,
+          };
+          speciesById.set(id, entry);
+          speciesByName.set(item.name.toLowerCase(), entry);
+          list.push(entry);
         });
+
+        if (formsRes.ok) {
+          const formsData = await formsRes.json();
+          for (const item of formsData.results) {
+            const slug = item.name.toLowerCase();
+            if (speciesByName.has(slug)) continue;
+
+            const baseSlug = slug.split('-')[0];
+            const baseEntry = speciesByName.get(baseSlug);
+            const id = baseEntry ? baseEntry.id : null;
+            const gen = id ? dexIdToGen(id) : 9;
+
+            // Fetch species id only if needed? Avoid N+1 requests; keep matched forms
+            if (!id) continue;
+
+            const cleanName = slug.replace(/-/g, ' ');
+            list.push({
+              name: cleanName,
+              slug,
+              label: formatDisplayName(slug, false),
+              id,
+              gen,
+              isForm: true,
+            });
+          }
+        }
+
+        // Sort by National Dex ID, base species before its forms
+        list.sort((a, b) => (a.id - b.id) || (a.isForm === b.isForm ? 0 : a.isForm ? 1 : -1));
 
         buildPokedexIndex(list);
         try {
@@ -705,6 +791,129 @@
         showToast('Cache cleared — reloading Pokédex…');
       } catch (e) {}
       setTimeout(() => location.reload(), 400);
+    });
+
+    // =========================================================================
+    // LIVE AUTOCOMPLETE DROPDOWN (Keyboard ↑/↓ + Enter)
+    // =========================================================================
+    function hideDropdown() {
+      dropdownMatches = [];
+      activeDropdownIdx = -1;
+      autocompleteList.innerHTML = '';
+      autocompleteList.classList.add('hidden');
+      manualInput.setAttribute('aria-expanded', 'false');
+    }
+
+    function selectDropdownEntry(entry) {
+      if (!entry) return;
+      manualInput.value = '';
+      hideDropdown();
+      manualInput.focus();
+      showFlash(entry);
+    }
+
+    function highlightDropdownItem() {
+      const items = autocompleteList.querySelectorAll('li[data-idx]');
+      items.forEach((el, i) => {
+        const selected = i === activeDropdownIdx;
+        el.classList.toggle('bg-emerald-500/20', selected);
+        el.classList.toggle('text-emerald-200', selected);
+        el.setAttribute('aria-selected', selected ? 'true' : 'false');
+        if (selected) el.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    function renderDropdown(query) {
+      const q = (query || '').trim().toLowerCase().replace(/-/g, ' ');
+      if (!q) {
+        hideDropdown();
+        return;
+      }
+
+      const startsWith = [];
+      const includes = [];
+      for (const entry of pokedex) {
+        const hay = `${entry.name} ${entry.label.toLowerCase()} #${entry.id}`;
+        if (entry.name.startsWith(q) || entry.label.toLowerCase().startsWith(q)) {
+          startsWith.push(entry);
+        } else if (hay.includes(q)) {
+          includes.push(entry);
+        }
+        if (startsWith.length + includes.length >= MAX_DROPDOWN_ITEMS * 2) break;
+      }
+
+      dropdownMatches = [...startsWith, ...includes].slice(0, MAX_DROPDOWN_ITEMS);
+      activeDropdownIdx = dropdownMatches.length > 0 ? 0 : -1;
+
+      if (dropdownMatches.length === 0) {
+        autocompleteList.innerHTML = `
+          <li class="px-3.5 py-2.5 text-xs text-zinc-400">
+            No Pokémon or form matches "<span class="text-zinc-200">${query}</span>" — press Enter to try spell match.
+          </li>
+        `;
+        autocompleteList.classList.remove('hidden');
+        manualInput.setAttribute('aria-expanded', 'true');
+        return;
+      }
+
+      autocompleteList.innerHTML = dropdownMatches.map((entry, idx) => {
+        const formBadge = entry.isForm
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
+          : '';
+        return `
+          <li
+            role="option"
+            data-idx="${idx}"
+            aria-selected="${idx === 0 ? 'true' : 'false'}"
+            class="flex items-center justify-between px-3.5 py-2.5 text-sm cursor-pointer transition ${idx === 0 ? 'bg-emerald-500/20 text-emerald-200' : 'text-zinc-100 hover:bg-zinc-900'}"
+          >
+            <div class="truncate">
+              <span class="font-semibold">${entry.label}</span>
+              ${formBadge}
+              <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
+            </div>
+            <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
+              G${entry.gen}
+            </span>
+          </li>
+        `;
+      }).join('');
+
+      autocompleteList.classList.remove('hidden');
+      manualInput.setAttribute('aria-expanded', 'true');
+    }
+
+    manualInput.addEventListener('input', () => renderDropdown(manualInput.value));
+    manualInput.addEventListener('focus', () => {
+      if (manualInput.value.trim()) renderDropdown(manualInput.value);
+    });
+
+    manualInput.addEventListener('keydown', (e) => {
+      if (autocompleteList.classList.contains('hidden') || dropdownMatches.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeDropdownIdx = (activeDropdownIdx + 1) % dropdownMatches.length;
+        highlightDropdownItem();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeDropdownIdx = (activeDropdownIdx - 1 + dropdownMatches.length) % dropdownMatches.length;
+        highlightDropdownItem();
+      } else if (e.key === 'Escape') {
+        hideDropdown();
+      }
+    });
+
+    autocompleteList.addEventListener('mousedown', (e) => {
+      const li = e.target.closest('li[data-idx]');
+      if (!li) return;
+      e.preventDefault();
+      const idx = Number(li.dataset.idx);
+      selectDropdownEntry(dropdownMatches[idx]);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#panel-type')) hideDropdown();
     });
 
     // =========================================================================
@@ -807,17 +1016,16 @@
       return bestMatch;
     }
 
-    // matchMode: 'words' (never collapses letters) | 'spell' (strictly collapses letters)
     function matchCardText(rawText, matchMode = 'words') {
       if (!rawText) return null;
       const lower = rawText.toLowerCase();
 
       if (matchMode === 'words') {
         for (const kw of ENERGY_KEYWORDS) {
-          if (lower.includes(kw)) return { name: 'Energy', id: null, gen: 'E' };
+          if (lower.includes(kw)) return { name: 'Energy', label: 'Energy Card', id: null, gen: 'E' };
         }
         for (const kw of TRAINER_KEYWORDS) {
-          if (lower.includes(kw)) return { name: 'Trainer', id: null, gen: 'T' };
+          if (lower.includes(kw)) return { name: 'Trainer', label: 'Trainer Card', id: null, gen: 'T' };
         }
         return findBestPokemon(normalizeText(rawText));
       }
@@ -1164,8 +1372,16 @@
 
     manualForm.addEventListener('submit', (e) => {
       e.preventDefault();
+
+      // If the dropdown is open and a row is highlighted, choose it immediately
+      if (!autocompleteList.classList.contains('hidden') && dropdownMatches[activeDropdownIdx]) {
+        selectDropdownEntry(dropdownMatches[activeDropdownIdx]);
+        return;
+      }
+
       const val = manualInput.value.trim();
       manualInput.value = '';
+      hideDropdown();
       manualInput.focus();
       if (!val) return;
 
