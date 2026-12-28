@@ -58,6 +58,11 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
     }
+    .dex-checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
   </style>
 </head>
 <body class="relative flex flex-col justify-between bg-zinc-950 select-none">
@@ -94,16 +99,16 @@
     </div>
   </header>
 
-  <!-- 5-Tile Mode Switcher (Preserves Type + Adds Binder) -->
+  <!-- 6-Tile Mode Switcher (Preserves Type + Binder + Adds Watchlist) -->
   <nav aria-label="Scanner modes" class="w-full px-3 pb-3 shrink-0">
-    <div class="grid grid-cols-5 gap-1.5 max-w-md mx-auto">
+    <div class="grid grid-cols-6 gap-1 max-w-lg mx-auto">
       <button
         id="tile-words"
         type="button"
         data-mode="words"
-        class="mode-tile tile-active flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+        class="mode-tile tile-active flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
       >
-        <span class="text-lg leading-none mb-1">🎙️</span>
+        <span class="text-base leading-none mb-1">🎙️</span>
         <span class="text-[10px] font-bold tracking-wide">Words</span>
       </button>
 
@@ -111,9 +116,9 @@
         id="tile-spell"
         type="button"
         data-mode="spell"
-        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
       >
-        <span class="text-lg leading-none mb-1">🔤</span>
+        <span class="text-base leading-none mb-1">🔤</span>
         <span class="text-[10px] font-bold tracking-wide">Spell</span>
       </button>
 
@@ -121,9 +126,9 @@
         id="tile-type"
         type="button"
         data-mode="type"
-        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
       >
-        <span class="text-lg leading-none mb-1">⌨️</span>
+        <span class="text-base leading-none mb-1">⌨️</span>
         <span class="text-[10px] font-bold tracking-wide">Type</span>
       </button>
 
@@ -131,33 +136,43 @@
         id="tile-binder"
         type="button"
         data-mode="binder"
-        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
       >
-        <span class="text-lg leading-none mb-1">📒</span>
+        <span class="text-base leading-none mb-1">📒</span>
         <span class="text-[10px] font-bold tracking-wide">Binder</span>
+      </button>
+
+      <button
+        id="tile-watchlist"
+        type="button"
+        data-mode="watchlist"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-base leading-none mb-1">📋</span>
+        <span class="text-[10px] font-bold tracking-wide">List</span>
       </button>
 
       <button
         id="tile-camera"
         type="button"
         data-mode="camera"
-        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-0.5 rounded-2xl border transition active:scale-95"
       >
-        <span class="text-lg leading-none mb-1">📷</span>
+        <span class="text-base leading-none mb-1">📷</span>
         <span class="text-[10px] font-bold tracking-wide">Camera</span>
       </button>
     </div>
   </nav>
 
-  <!-- Main Workspace (Clean dark panels; camera is hidden unless Camera tile is active) -->
-  <main class="flex-1 w-full max-w-md mx-auto px-3 pb-6 flex flex-col justify-start gap-3">
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-lg mx-auto px-3 pb-6 flex flex-col justify-start gap-3">
 
     <!-- Last Read Preview Pill -->
     <div id="ocr-debug" class="hidden self-center text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 px-3 py-1 rounded-full max-w-full truncate">
       Read: <span id="ocr-debug-text" class="font-mono text-white"></span>
     </div>
 
-    <!-- PANEL 1: WORDS (Normal Spoken Pokémon Name Mode) -->
+    <!-- PANEL 1: WORDS -->
     <section id="panel-words" class="mode-panel bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col items-center text-center gap-4">
       <div>
         <h1 class="text-base font-extrabold text-white">Say Pokémon Name</h1>
@@ -183,7 +198,7 @@
       </button>
     </section>
 
-    <!-- PANEL 2: SPELL (Separate Letter-by-Letter Mode) -->
+    <!-- PANEL 2: SPELL -->
     <section id="panel-spell" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col items-center text-center gap-4">
       <div>
         <h1 class="text-base font-extrabold text-white">Spell Out Letters</h1>
@@ -209,7 +224,7 @@
       </button>
     </section>
 
-    <!-- PANEL 3: TYPE (Original Manual Search Mode + Generation Flash) -->
+    <!-- PANEL 3: TYPE (Original Manual Search Mode + Generation Flash + Watchlist Alert) -->
     <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col gap-3">
       <div class="text-center">
         <h1 class="text-base font-extrabold text-white">Type Name</h1>
@@ -223,7 +238,7 @@
           <input
             id="type-input"
             type="text"
-            placeholder="e.g. Shaymin, Oricorio, Pikachu"
+            placeholder="e.g. Golduck, Mankey, Shaymin"
             autocomplete="off"
             aria-autocomplete="list"
             aria-expanded="false"
@@ -282,7 +297,6 @@
         ></ul>
       </div>
 
-      <!-- 3x3 Binder Slot Result (hidden until submitted) -->
       <div id="binder-result" class="hidden bg-zinc-950/90 border border-zinc-800 rounded-2xl p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
@@ -302,7 +316,93 @@
       </div>
     </section>
 
-    <!-- PANEL 5: CAMERA (Hidden & Off Until Selected) -->
+    <!-- PANEL 5: WATCHLIST & CHECKLIST (Have vs Need + Interactive Checklist) -->
+    <section id="panel-watchlist" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-base font-extrabold text-white">Binder Watchlist</h1>
+          <p class="text-xs text-zinc-400">
+            <span class="text-emerald-400 font-semibold">Green</span> = Have · <span class="text-zinc-300 font-semibold">Black</span> = Need (alerts on scan/type)
+          </p>
+        </div>
+        <span id="watchlist-stats" class="text-xs font-mono bg-zinc-950 border border-zinc-800 px-2.5 py-1 rounded-lg text-zinc-200 shrink-0">
+          0 / 1025
+        </span>
+      </div>
+
+      <!-- Two Paste/Import Fields: Have vs Don't Have (Need) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="bg-zinc-950/80 border border-zinc-800 rounded-2xl p-3 flex flex-col gap-2">
+          <label for="have-input" class="text-xs font-bold text-emerald-400">
+            Numbers I HAVE (Green)
+          </label>
+          <textarea
+            id="have-input"
+            rows="3"
+            placeholder="e.g. 1, 4, 7, 25"
+            class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2 text-xs font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400 resize-none"
+          ></textarea>
+          <div class="flex gap-1.5">
+            <button id="apply-have-replace" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500 text-zinc-950 font-bold text-[11px] active:scale-95 transition">
+              Set Have
+            </button>
+            <button id="apply-have-add" type="button" class="py-1.5 px-2.5 rounded-lg bg-zinc-800 text-zinc-200 font-semibold text-[11px] active:scale-95 transition">
+              + Add
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-zinc-950/80 border border-zinc-800 rounded-2xl p-3 flex flex-col gap-2">
+          <label for="need-input" class="text-xs font-bold text-amber-300">
+            Numbers I DON'T HAVE (Black)
+          </label>
+          <textarea
+            id="need-input"
+            rows="3"
+            placeholder="e.g. 55 Golduck, 56 Mankey"
+            class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2 text-xs font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 resize-none"
+          ></textarea>
+          <div class="flex gap-1.5">
+            <button id="apply-need-replace" type="button" class="flex-1 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-bold text-[11px] active:scale-95 transition">
+              Set Need List
+            </button>
+            <button id="apply-need-add" type="button" class="py-1.5 px-2.5 rounded-lg bg-zinc-800 text-zinc-200 font-semibold text-[11px] active:scale-95 transition">
+              + Add
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Checklist Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-gen-filter="all" class="gen-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-zinc-950">All</button>
+          <button type="button" data-gen-filter="1" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G1</button>
+          <button type="button" data-gen-filter="2" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G2</button>
+          <button type="button" data-gen-filter="3" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G3</button>
+          <button type="button" data-gen-filter="4" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G4</button>
+          <button type="button" data-gen-filter="5" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G5</button>
+          <button type="button" data-gen-filter="6" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G6</button>
+          <button type="button" data-gen-filter="7" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G7</button>
+          <button type="button" data-gen-filter="8" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G8</button>
+          <button type="button" data-gen-filter="9" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G9</button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="need-only-toggle" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-950 border border-zinc-700 text-zinc-300">
+            Need Only: Off
+          </button>
+          <button id="clear-have-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-950 border border-zinc-800 text-zinc-400">
+            Clear Have
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Dex Checklist Grid (Green = Have, Black = Need) -->
+      <div id="dex-checklist-grid" class="dex-checklist-grid max-h-72 overflow-y-auto pr-0.5" aria-label="Pokédex binder checklist"></div>
+    </section>
+
+    <!-- PANEL 6: CAMERA (Hidden & Off Until Selected) -->
     <section id="panel-camera" class="mode-panel hidden flex-col gap-3">
       <div class="relative w-full aspect-[3/4] max-h-[55dvh] rounded-3xl overflow-hidden bg-zinc-900 border border-zinc-800">
         <video
@@ -391,7 +491,7 @@
     <div
       id="flash-number"
       class="font-black text-white leading-none drop-shadow-2xl"
-      style="font-size: clamp(10rem, 48vw, 18rem);"
+      style="font-size: clamp(9rem, 44vw, 16rem);"
     >
       1
     </div>
@@ -401,7 +501,10 @@
     <div id="flash-dex" class="mt-1.5 text-lg font-semibold text-white/85 font-mono">
       #0025
     </div>
-    <div class="mt-8 text-xs font-semibold uppercase tracking-widest text-white/70 bg-black/20 px-4 py-1.5 rounded-full">
+    <div id="flash-binder-alert" class="hidden mt-5 text-sm sm:text-base font-black uppercase tracking-wider text-zinc-950 bg-emerald-300 px-5 py-2.5 rounded-2xl shadow-xl">
+      PUT IN BINDER
+    </div>
+    <div class="mt-7 text-xs font-semibold uppercase tracking-widest text-white/70 bg-black/20 px-4 py-1.5 rounded-full">
       Tap to continue
     </div>
   </div>
@@ -417,6 +520,8 @@
     // CONFIGURATION & GENERATION METADATA
     // =========================================================================
     const CACHE_KEY = 'pokegen_dex_cache_v3';
+    const HAVE_STORAGE_KEY = 'pokegen_have_ids_v1';
+    const MAX_DEX_ID = 1025;
     const AUTO_SCAN_INTERVAL_MS = 1300;
     const FLASH_DURATION_MS = 2300;
     const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
@@ -468,6 +573,8 @@
       { name: 'charizard', label: 'Charizard', id: 6, gen: 1, isForm: false },
       { name: 'squirtle', label: 'Squirtle', id: 7, gen: 1, isForm: false },
       { name: 'pikachu', label: 'Pikachu', id: 25, gen: 1, isForm: false },
+      { name: 'golduck', label: 'Golduck', id: 55, gen: 1, isForm: false },
+      { name: 'mankey', label: 'Mankey', id: 56, gen: 1, isForm: false },
       { name: 'horsea', label: 'Horsea', id: 116, gen: 1, isForm: false },
       { name: 'eevee', label: 'Eevee', id: 133, gen: 1, isForm: false },
       { name: 'mewtwo', label: 'Mewtwo', id: 150, gen: 1, isForm: false },
@@ -532,6 +639,9 @@
     let pokedex = [];
     let speciesById = new Map();
     let pokedexMap = new Map();
+    let haveIds = new Set(); // Stored IDs = HAVE (Green). Missing IDs = NEED (Black / Put in binder).
+    let genFilter = 'all';
+    let needOnly = false;
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -556,6 +666,7 @@
       spell: document.getElementById('panel-spell'),
       type: document.getElementById('panel-type'),
       binder: document.getElementById('panel-binder'),
+      watchlist: document.getElementById('panel-watchlist'),
       camera: document.getElementById('panel-camera'),
     };
     const statusDot = document.getElementById('status-dot');
@@ -587,6 +698,17 @@
     const binderGrid3x3 = document.getElementById('binder-grid-3x3');
     const binderPageMeta = document.getElementById('binder-page-meta');
 
+    const watchlistStats = document.getElementById('watchlist-stats');
+    const haveInput = document.getElementById('have-input');
+    const needInput = document.getElementById('need-input');
+    const applyHaveReplaceBtn = document.getElementById('apply-have-replace');
+    const applyHaveAddBtn = document.getElementById('apply-have-add');
+    const applyNeedReplaceBtn = document.getElementById('apply-need-replace');
+    const applyNeedAddBtn = document.getElementById('apply-need-add');
+    const needOnlyToggleBtn = document.getElementById('need-only-toggle');
+    const clearHaveBtn = document.getElementById('clear-have-btn');
+    const dexChecklistGrid = document.getElementById('dex-checklist-grid');
+
     const video = document.getElementById('camera-video');
     const ocrCanvas = document.getElementById('ocr-canvas');
     const viewfinderBox = document.getElementById('viewfinder-box');
@@ -606,6 +728,147 @@
     const flashNumber = document.getElementById('flash-number');
     const flashName = document.getElementById('flash-name');
     const flashDex = document.getElementById('flash-dex');
+    const flashBinderAlert = document.getElementById('flash-binder-alert');
+
+    // =========================================================================
+    // WATCHLIST / HAVE-NEED PERSISTENCE
+    // =========================================================================
+    function loadHaveIds() {
+      try {
+        const raw = localStorage.getItem(HAVE_STORAGE_KEY);
+        if (!raw) return;
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          haveIds = new Set(arr.filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_DEX_ID));
+        }
+      } catch (e) {}
+    }
+
+    function saveHaveIds() {
+      try {
+        localStorage.setItem(HAVE_STORAGE_KEY, JSON.stringify(Array.from(haveIds).sort((a, b) => a - b)));
+      } catch (e) {}
+    }
+
+    function parseNumberList(raw) {
+      const ids = new Set();
+      const matches = (raw || '').match(/\d+/g) || [];
+      for (const tok of matches) {
+        const num = Number(tok);
+        if (num >= 1 && num <= MAX_DEX_ID) ids.add(num);
+      }
+      return ids;
+    }
+
+    function needsBinder(entry) {
+      if (!entry || !entry.id) return false;
+      return !haveIds.has(entry.id);
+    }
+
+    function renderChecklist() {
+      watchlistStats.textContent = `${haveIds.size} / ${MAX_DEX_ID} Have`;
+
+      const range = genFilter === 'all' ? { start: 1, end: MAX_DEX_ID } : GEN_RANGES[Number(genFilter)];
+      const cards = [];
+      for (let id = range.start; id <= range.end; id++) {
+        const hasIt = haveIds.has(id);
+        if (needOnly && hasIt) continue;
+        const species = speciesById.get(id);
+        const label = species ? species.label : `#${id}`;
+        cards.push(
+          `<button
+            type="button"
+            data-dex-id="${id}"
+            title="${label} (${hasIt ? 'Have' : 'Need'})"
+            class="rounded-xl px-1.5 py-2 border text-center transition active:scale-95 flex flex-col items-center justify-center ${
+              hasIt
+                ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
+                : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+            }"
+          >
+            <span class="text-[11px] font-mono font-bold leading-none">#${id}</span>
+            <span class="text-[9px] truncate w-full mt-1 opacity-85">${species ? species.label : ''}</span>
+          </button>`
+        );
+      }
+      dexChecklistGrid.innerHTML = cards.join('') || '<div class="col-span-5 text-center text-xs text-zinc-500 py-6">No cards match filter.</div>';
+    }
+
+    dexChecklistGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-dex-id]');
+      if (!btn) return;
+      const id = Number(btn.dataset.dexId);
+      if (haveIds.has(id)) {
+        haveIds.delete(id);
+      } else {
+        haveIds.add(id);
+      }
+      saveHaveIds();
+      renderChecklist();
+    });
+
+    applyHaveReplaceBtn.addEventListener('click', () => {
+      haveIds = parseNumberList(haveInput.value);
+      saveHaveIds();
+      renderChecklist();
+      showToast(`Set ${haveIds.size} HAVE numbers`);
+    });
+
+    applyHaveAddBtn.addEventListener('click', () => {
+      const parsed = parseNumberList(haveInput.value);
+      parsed.forEach((n) => haveIds.add(n));
+      saveHaveIds();
+      renderChecklist();
+      showToast(`Added ${parsed.size} HAVE numbers`);
+    });
+
+    applyNeedReplaceBtn.addEventListener('click', () => {
+      const needSet = parseNumberList(needInput.value);
+      const nextHave = new Set();
+      for (let id = 1; id <= MAX_DEX_ID; id++) {
+        if (!needSet.has(id)) nextHave.add(id);
+      }
+      haveIds = nextHave;
+      saveHaveIds();
+      renderChecklist();
+      showToast(`Need list set (${needSet.size} missing)`);
+    });
+
+    applyNeedAddBtn.addEventListener('click', () => {
+      const needSet = parseNumberList(needInput.value);
+      needSet.forEach((n) => haveIds.delete(n));
+      saveHaveIds();
+      renderChecklist();
+      showToast(`Marked ${needSet.size} as NEED`);
+    });
+
+    clearHaveBtn.addEventListener('click', () => {
+      haveIds.clear();
+      saveHaveIds();
+      renderChecklist();
+      showToast('Cleared HAVE list');
+    });
+
+    needOnlyToggleBtn.addEventListener('click', () => {
+      needOnly = !needOnly;
+      needOnlyToggleBtn.textContent = needOnly ? 'Need Only: On' : 'Need Only: Off';
+      needOnlyToggleBtn.classList.toggle('border-amber-400', needOnly);
+      needOnlyToggleBtn.classList.toggle('text-amber-300', needOnly);
+      renderChecklist();
+    });
+
+    document.querySelectorAll('.gen-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        genFilter = btn.dataset.genFilter;
+        document.querySelectorAll('.gen-filter-btn').forEach((b) => {
+          const active = b.dataset.genFilter === genFilter;
+          b.className = `gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold ${
+            active ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
+          }`;
+        });
+        renderChecklist();
+      });
+    });
 
     // =========================================================================
     // 3x3 BINDER PLACEMENT (Each Generation Starts on a New Page)
@@ -615,8 +878,8 @@
       const r = GEN_RANGES[entry.gen];
       const offset = entry.id - r.start;
       const genPage = Math.floor(offset / SLOTS_PER_PAGE) + 1;
-      const slotIndex = offset % SLOTS_PER_PAGE; // 0..8
-      const slotNumber = slotIndex + 1; // 1..9
+      const slotIndex = offset % SLOTS_PER_PAGE;
+      const slotNumber = slotIndex + 1;
       const row = Math.floor(slotIndex / 3) + 1;
       const col = (slotIndex % 3) + 1;
       const side = genPage % 2 === 1 ? 'Front' : 'Back';
@@ -644,10 +907,11 @@
         return;
       }
 
+      const missing = needsBinder(entry);
       binderPokemonName.textContent = `${entry.label || entry.name} (#${String(entry.id).padStart(4, '0')})`;
       binderSlotText.textContent = `${info.side} · Gen ${info.gen} · Page ${info.genPage} · Slot ${info.slotNumber} (${info.slotLabel})`;
-      binderGenBadge.textContent = `${info.side} · Gen ${info.gen}`;
-      binderGenBadge.style.backgroundColor = GEN_COLORS[info.gen] || '#27272a';
+      binderGenBadge.textContent = `${info.side} · Gen ${info.gen}${missing ? ' · NEED' : ''}`;
+      binderGenBadge.style.backgroundColor = missing ? '#059669' : (GEN_COLORS[info.gen] || '#27272a');
       binderPageMeta.textContent = `${info.side} · Gen ${info.gen} · Page ${info.genPage} · Row ${info.row}, Col ${info.col}`;
 
       const cells = [];
@@ -665,9 +929,7 @@
           );
         } else if (isBlank) {
           cells.push(
-            `<div class="aspect-square rounded-xl bg-zinc-950 border border-dashed border-zinc-800 flex items-center justify-center text-[10px] text-zinc-600">` +
-              `Blank` +
-            `</div>`
+            `<div class="aspect-square rounded-xl bg-zinc-950 border border-dashed border-zinc-800 flex items-center justify-center text-[10px] text-zinc-600">Blank</div>`
           );
         } else {
           const occupant = speciesById.get(dexNum);
@@ -771,6 +1033,8 @@
           binderInput.focus();
           renderAutocomplete(binderDropdown, binderInput.value);
         }, 100);
+      } else if (mode === 'watchlist') {
+        renderChecklist();
       }
     }
 
@@ -830,18 +1094,28 @@
         flashNumber.textContent = 'T';
         flashName.textContent = 'Trainer Card';
         flashDex.textContent = 'No Generation';
+        flashBinderAlert.classList.add('hidden');
         speakGeneration('T');
       } else if (result.gen === 'E') {
         flashBadge.textContent = 'CARD TYPE';
         flashNumber.textContent = 'E';
         flashName.textContent = 'Energy Card';
         flashDex.textContent = 'No Generation';
+        flashBinderAlert.classList.add('hidden');
         speakGeneration('E');
       } else {
         flashBadge.textContent = 'GENERATION';
         flashNumber.textContent = code;
         flashName.textContent = result.label || result.name;
         flashDex.textContent = `#${String(result.id).padStart(4, '0')}`;
+
+        const info = computeSlotPlacement(result);
+        if (needsBinder(result) && info) {
+          flashBinderAlert.textContent = `PUT IN BINDER · ${info.side} P${info.genPage} Slot ${info.slotNumber}`;
+          flashBinderAlert.classList.remove('hidden');
+        } else {
+          flashBinderAlert.classList.add('hidden');
+        }
         speakGeneration(result.gen);
       }
 
@@ -877,6 +1151,7 @@
         const compact = lower.replace(/[^a-z0-9]/g, '');
         if (compact && !pokedexMap.has(compact)) pokedexMap.set(compact, entry);
       }
+      renderChecklist();
     }
 
     async function loadPokedex() {
@@ -962,7 +1237,7 @@
     });
 
     // =========================================================================
-    // REUSABLE AUTOCOMPLETE CONTROLLER (Type = Flash, Binder = 3x3 Slot)
+    // REUSABLE AUTOCOMPLETE CONTROLLER
     // =========================================================================
     function createAutocompleteController({ input, listEl, onSelect }) {
       const state = { matches: [], activeIdx: -1 };
@@ -1020,8 +1295,8 @@
         }
 
         listEl.innerHTML = state.matches.map((entry, idx) => {
-          const formBadge = entry.isForm
-            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
+          const needTag = needsBinder(entry)
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">Need</span>`
             : '';
           return `
             <li
@@ -1032,7 +1307,7 @@
             >
               <div class="truncate">
                 <span class="font-semibold">${entry.label}</span>
-                ${formBadge}
+                ${needTag}
                 <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
               </div>
               <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
@@ -1099,13 +1374,8 @@
       if (!e.target.closest('#panel-binder')) hideAutocomplete(binderDropdown);
     });
 
-    function hideAutocomplete(ctrl) {
-      ctrl.hide();
-    }
-
-    function renderAutocomplete(ctrl, query) {
-      ctrl.render(query);
-    }
+    function hideAutocomplete(ctrl) { ctrl.hide(); }
+    function renderAutocomplete(ctrl, query) { ctrl.render(query); }
 
     // =========================================================================
     // STRICTLY SEPARATED MATCHING (Words vs. Spelled Letters)
@@ -1396,7 +1666,7 @@
     });
 
     // =========================================================================
-    // CAMERA & OCR (Only active when Camera tile is selected)
+    // CAMERA & OCR
     // =========================================================================
     async function startCamera() {
       cameraError.classList.add('hidden');
@@ -1614,6 +1884,7 @@
     });
 
     window.addEventListener('load', async () => {
+      loadHaveIds();
       setupSpeechRecognition();
       await loadPokedex();
     });
