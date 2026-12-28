@@ -53,10 +53,10 @@
       background-color: rgba(24, 24, 27, 0.9);
       color: #e4e4e7;
     }
-    .binder-grid-9x9 {
+    .binder-grid-3x3 {
       display: grid;
-      grid-template-columns: repeat(9, minmax(0, 1fr));
-      gap: 3px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
     }
   </style>
 </head>
@@ -199,10 +199,10 @@
       </button>
     </section>
 
-    <!-- PANEL 3: TYPE (Manual Search Mode + Live Forms Dropdown + 9x9 Binder Map) -->
+    <!-- PANEL 3: TYPE (Manual Search Mode + Live Forms Dropdown + 3x3 Slot Result) -->
     <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3">
       <div class="text-center">
-        <h1 class="text-base font-extrabold text-white">Type Name & Binder Slot</h1>
+        <h1 class="text-base font-extrabold text-white">Type Name</h1>
         <p class="text-xs text-zinc-400 mt-0.5">
           Type any Pokémon, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
         </p>
@@ -236,37 +236,22 @@
         ></ul>
       </div>
 
-      <!-- 9x9 Binder Placement Card (Type mode only) -->
-      <div id="binder-card" class="bg-zinc-950/90 border border-zinc-800 rounded-2xl p-3 flex flex-col gap-2.5">
-        <div class="flex items-start justify-between gap-2">
+      <!-- 3x3 Binder Slot Result (hidden until a Pokémon is submitted) -->
+      <div id="binder-result" class="hidden bg-zinc-950/90 border border-zinc-800 rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div id="binder-pokemon-title" class="text-sm font-extrabold text-white truncate">
-              No Pokémon selected
-            </div>
-            <div id="binder-coords" class="text-xs text-zinc-400 font-mono">
-              Binder Page — · Row — · Col — · Slot —/81
-            </div>
+            <div id="binder-pokemon-name" class="text-base font-extrabold text-white truncate">Bulbasaur</div>
+            <div id="binder-slot-text" class="text-xs font-mono text-zinc-300">Front · Slot 1 (Top-Left)</div>
           </div>
-          <span id="binder-gen-pill" class="text-xs font-black px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 shrink-0">
-            Gen —
+          <span id="binder-gen-badge" class="text-sm font-black px-3 py-1 rounded-xl text-white shrink-0">
+            Gen 1
           </span>
         </div>
 
-        <div id="binder-grid" class="binder-grid-9x9" aria-label="9 by 9 binder page"></div>
+        <div id="binder-grid-3x3" class="binder-grid-3x3" aria-label="3 by 3 binder page"></div>
 
-        <div class="flex items-center justify-between text-[10px] text-zinc-400">
-          <div class="flex items-center gap-3">
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span> Target
-            </span>
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2.5 h-2.5 rounded-sm bg-zinc-700 inline-block"></span> Same Gen
-            </span>
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2.5 h-2.5 rounded-sm bg-zinc-900 border border-zinc-800 inline-block"></span> Blank
-            </span>
-          </div>
-          <span id="binder-gen-page-note">New page per gen</span>
+        <div id="binder-page-meta" class="text-[11px] text-zinc-400 text-center font-mono">
+          Gen 1 Page 1 · Row 1, Col 1
         </div>
       </div>
     </section>
@@ -390,7 +375,7 @@
     const FLASH_DURATION_MS = 2300;
     const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
     const MAX_DROPDOWN_ITEMS = 40;
-    const BINDER_SLOTS_PER_PAGE = 81; // 9x9 grid
+    const SLOTS_PER_PAGE = 9; // 3x3 binder page
 
     const GEN_RANGES = {
       1: { start: 1, end: 151 },
@@ -403,6 +388,12 @@
       8: { start: 810, end: 905 },
       9: { start: 906, end: 1025 },
     };
+
+    const SLOT_LABELS = [
+      'Top-Left', 'Top-Center', 'Top-Right',
+      'Mid-Left', 'Center', 'Mid-Right',
+      'Bottom-Left', 'Bottom-Center', 'Bottom-Right',
+    ];
 
     const GEN_COLORS = {
       1: '#e11d48',
@@ -541,11 +532,12 @@
     const manualInput = document.getElementById('manual-input');
     const autocompleteList = document.getElementById('autocomplete-list');
 
-    const binderPokemonTitle = document.getElementById('binder-pokemon-title');
-    const binderCoords = document.getElementById('binder-coords');
-    const binderGenPill = document.getElementById('binder-gen-pill');
-    const binderGrid = document.getElementById('binder-grid');
-    const binderGenPageNote = document.getElementById('binder-gen-page-note');
+    const binderResult = document.getElementById('binder-result');
+    const binderPokemonName = document.getElementById('binder-pokemon-name');
+    const binderSlotText = document.getElementById('binder-slot-text');
+    const binderGenBadge = document.getElementById('binder-gen-badge');
+    const binderGrid3x3 = document.getElementById('binder-grid-3x3');
+    const binderPageMeta = document.getElementById('binder-page-meta');
 
     const video = document.getElementById('camera-video');
     const ocrCanvas = document.getElementById('ocr-canvas');
@@ -568,103 +560,80 @@
     const flashDex = document.getElementById('flash-dex');
 
     // =========================================================================
-    // 9x9 BINDER PLACEMENT (Each Generation Starts on a New Page)
+    // 3x3 BINDER PLACEMENT (Each Generation Starts on a New Page)
     // =========================================================================
-    function getGenPagesCount(gen) {
-      const r = GEN_RANGES[gen];
-      if (!r) return 1;
-      const count = r.end - r.start + 1;
-      return Math.ceil(count / BINDER_SLOTS_PER_PAGE);
-    }
-
-    function getGlobalPageStart(gen) {
-      let page = 1;
-      for (let g = 1; g < gen; g++) {
-        page += getGenPagesCount(g);
-      }
-      return page;
-    }
-
-    function computeBinderPlacement(entry) {
+    function computeSlotPlacement(entry) {
       if (!entry || !entry.id || !GEN_RANGES[entry.gen]) return null;
       const r = GEN_RANGES[entry.gen];
-      const offsetInGen = entry.id - r.start;
-      const pageInGen = Math.floor(offsetInGen / BINDER_SLOTS_PER_PAGE) + 1;
-      const slotIndex = offsetInGen % BINDER_SLOTS_PER_PAGE; // 0..80 (0 = top-left)
-      const row = Math.floor(slotIndex / 9) + 1;
-      const col = (slotIndex % 9) + 1;
-      const globalPage = getGlobalPageStart(entry.gen) + pageInGen - 1;
-      const genPages = getGenPagesCount(entry.gen);
-      const pageStartDex = r.start + (pageInGen - 1) * BINDER_SLOTS_PER_PAGE;
-      const pageEndDex = Math.min(r.end, pageStartDex + BINDER_SLOTS_PER_PAGE - 1);
-      const blankSlots = BINDER_SLOTS_PER_PAGE - (pageEndDex - pageStartDex + 1);
+      const offset = entry.id - r.start;
+      const genPage = Math.floor(offset / SLOTS_PER_PAGE) + 1;
+      const slotIndex = offset % SLOTS_PER_PAGE; // 0..8
+      const slotNumber = slotIndex + 1; // 1..9
+      const row = Math.floor(slotIndex / 3) + 1;
+      const col = (slotIndex % 3) + 1;
+      const side = genPage % 2 === 1 ? 'Front' : 'Back';
+      const pageStartDex = r.start + (genPage - 1) * SLOTS_PER_PAGE;
+      const pageEndDex = Math.min(r.end, pageStartDex + SLOTS_PER_PAGE - 1);
 
       return {
         gen: entry.gen,
-        globalPage,
-        pageInGen,
-        genPages,
+        genPage,
+        side,
         slotIndex,
-        slotNumber: slotIndex + 1,
+        slotNumber,
+        slotLabel: SLOT_LABELS[slotIndex],
         row,
         col,
         pageStartDex,
         pageEndDex,
-        blankSlots,
       };
     }
 
-    function renderEmptyBinderGrid() {
-      binderGrid.innerHTML = Array.from({ length: BINDER_SLOTS_PER_PAGE }, (_, i) => {
-        const r = Math.floor(i / 9) + 1;
-        const c = (i % 9) + 1;
-        return `<div title="R${r}C${c}" class="aspect-square rounded-[4px] bg-zinc-900 border border-zinc-800/70"></div>`;
-      }).join('');
-    }
-
-    function renderBinderPlacement(entry) {
-      const info = computeBinderPlacement(entry);
+    function showBinderSlotForType(entry) {
+      const info = computeSlotPlacement(entry);
       if (!info) {
-        binderPokemonTitle.textContent = entry ? `${entry.label || entry.name} (No Dex Slot)` : 'No Pokémon selected';
-        binderCoords.textContent = 'Binder Page — · Row — · Col — · Slot —/81';
-        binderGenPill.textContent = entry ? String(entry.gen) : 'Gen —';
-        binderGenPill.style.backgroundColor = entry ? (GEN_COLORS[entry.gen] || '#27272a') : '#27272a';
-        binderGenPill.style.color = '#ffffff';
-        renderEmptyBinderGrid();
+        binderResult.classList.add('hidden');
         return;
       }
 
-      binderPokemonTitle.textContent = `${entry.label || entry.name} (#${String(entry.id).padStart(4, '0')})`;
-      binderCoords.textContent = `Page ${info.globalPage} · R${info.row} C${info.col} · Slot ${info.slotNumber}/81`;
-      binderGenPill.textContent = `Gen ${info.gen}`;
-      binderGenPill.style.backgroundColor = GEN_COLORS[info.gen] || '#27272a';
-      binderGenPill.style.color = '#ffffff';
-      binderGenPageNote.textContent = `Gen ${info.gen} p.${info.pageInGen}/${info.genPages} (${info.blankSlots} blank)`;
+      binderPokemonName.textContent = `${entry.label || entry.name} (#${String(entry.id).padStart(4, '0')})`;
+      binderSlotText.textContent = `${info.side} · Slot ${info.slotNumber} (${info.slotLabel})`;
+      binderGenBadge.textContent = `Gen ${info.gen}`;
+      binderGenBadge.style.backgroundColor = GEN_COLORS[info.gen] || '#27272a';
+      binderPageMeta.textContent = `Gen ${info.gen} Page ${info.genPage} · Row ${info.row}, Col ${info.col}`;
 
       const cells = [];
-      for (let i = 0; i < BINDER_SLOTS_PER_PAGE; i++) {
+      for (let i = 0; i < SLOTS_PER_PAGE; i++) {
         const dexNum = info.pageStartDex + i;
-        const row = Math.floor(i / 9) + 1;
-        const col = (i % 9) + 1;
+        const isBlank = dexNum > info.pageEndDex;
+        const isTarget = i === info.slotIndex;
 
-        if (dexNum > info.pageEndDex) {
+        if (isTarget) {
           cells.push(
-            `<div title="Blank (R${row}C${col})" class="aspect-square rounded-[4px] bg-zinc-950 border border-zinc-900"></div>`
+            `<div class="aspect-square rounded-xl bg-emerald-400 text-zinc-950 font-black flex flex-col items-center justify-center ring-2 ring-white/80 shadow">` +
+              `<span class="text-xs leading-none">#${dexNum}</span>` +
+              `<span class="text-[9px] mt-0.5 uppercase">Slot ${i + 1}</span>` +
+            `</div>`
           );
-          continue;
+        } else if (isBlank) {
+          cells.push(
+            `<div class="aspect-square rounded-xl bg-zinc-950 border border-dashed border-zinc-800 flex items-center justify-center text-[10px] text-zinc-600">` +
+              `Blank` +
+            `</div>`
+          );
+        } else {
+          const occupant = speciesById.get(dexNum);
+          cells.push(
+            `<div class="aspect-square rounded-xl bg-zinc-900 border border-zinc-800 flex flex-col items-center justify-center px-1 text-center">` +
+              `<span class="text-[10px] font-mono text-zinc-400">#${dexNum}</span>` +
+              `<span class="text-[9px] text-zinc-300 truncate w-full">${occupant ? occupant.label : ''}</span>` +
+            `</div>`
+          );
         }
-
-        const isTarget = dexNum === entry.id;
-        const occupant = speciesById.get(dexNum);
-        const label = occupant ? occupant.label : `#${dexNum}`;
-        const cls = isTarget
-          ? 'aspect-square rounded-[4px] bg-emerald-400 text-zinc-950 font-black ring-2 ring-white/80 flex items-center justify-center text-[9px] leading-none'
-          : 'aspect-square rounded-[4px] bg-zinc-800/90 text-zinc-300 flex items-center justify-center text-[8px] font-mono leading-none';
-
-        cells.push(`<div title="#${dexNum} ${label} (R${row}C${col})" class="${cls}">${isTarget ? '★' : dexNum}</div>`);
       }
 
-      binderGrid.innerHTML = cells.join('');
+      binderGrid3x3.innerHTML = cells.join('');
+      binderResult.classList.remove('hidden');
     }
 
     // =========================================================================
@@ -951,10 +920,10 @@
 
     function selectDropdownEntry(entry) {
       if (!entry) return;
-      renderBinderPlacement(entry);
       manualInput.value = '';
       hideDropdown();
       manualInput.focus();
+      showBinderSlotForType(entry);
       showFlash(entry);
     }
 
@@ -967,9 +936,6 @@
         el.setAttribute('aria-selected', selected ? 'true' : 'false');
         if (selected) el.scrollIntoView({ block: 'nearest' });
       });
-      if (dropdownMatches[activeDropdownIdx]) {
-        renderBinderPlacement(dropdownMatches[activeDropdownIdx]);
-      }
     }
 
     function renderDropdown(query) {
@@ -994,10 +960,6 @@
       dropdownMatches = [...startsWith, ...includes].slice(0, MAX_DROPDOWN_ITEMS);
       activeDropdownIdx = dropdownMatches.length > 0 ? 0 : -1;
 
-      if (dropdownMatches.length > 0) {
-        renderBinderPlacement(dropdownMatches[0]);
-      }
-
       if (dropdownMatches.length === 0) {
         autocompleteList.innerHTML = `
           <li class="px-3.5 py-2.5 text-xs text-zinc-400">
@@ -1010,8 +972,6 @@
       }
 
       autocompleteList.innerHTML = dropdownMatches.map((entry, idx) => {
-        const info = computeBinderPlacement(entry);
-        const slotTag = info ? `P${info.globalPage}·R${info.row}C${info.col}` : '';
         const formBadge = entry.isForm
           ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
           : '';
@@ -1027,12 +987,9 @@
               ${formBadge}
               <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0 ml-2">
-              <span class="text-[10px] font-mono text-zinc-400">${slotTag}</span>
-              <span class="text-xs font-black px-2 py-0.5 rounded-md text-white" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
-                G${entry.gen}
-              </span>
-            </div>
+            <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
+              G${entry.gen}
+            </span>
           </li>
         `;
       }).join('');
@@ -1544,7 +1501,7 @@
 
       const match = matchCardText(val, 'words') || matchCardText(val, 'spell');
       if (match) {
-        renderBinderPlacement(match);
+        showBinderSlotForType(match);
         showFlash(match);
       } else {
         showToast(`No Pokémon match for "${val}"`);
@@ -1552,7 +1509,6 @@
     });
 
     window.addEventListener('load', async () => {
-      renderEmptyBinderGrid();
       setupSpeechRecognition();
       await loadPokedex();
     });
