@@ -94,9 +94,9 @@
     </div>
   </header>
 
-  <!-- 4-Tile Mode Switcher -->
+  <!-- 5-Tile Mode Switcher (Preserves Type + Adds Binder) -->
   <nav aria-label="Scanner modes" class="w-full px-3 pb-3 shrink-0">
-    <div class="grid grid-cols-4 gap-2 max-w-md mx-auto">
+    <div class="grid grid-cols-5 gap-1.5 max-w-md mx-auto">
       <button
         id="tile-words"
         type="button"
@@ -104,7 +104,7 @@
         class="mode-tile tile-active flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
       >
         <span class="text-lg leading-none mb-1">🎙️</span>
-        <span class="text-[11px] font-bold tracking-wide">Words</span>
+        <span class="text-[10px] font-bold tracking-wide">Words</span>
       </button>
 
       <button
@@ -114,7 +114,7 @@
         class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
       >
         <span class="text-lg leading-none mb-1">🔤</span>
-        <span class="text-[11px] font-bold tracking-wide">Spell</span>
+        <span class="text-[10px] font-bold tracking-wide">Spell</span>
       </button>
 
       <button
@@ -124,7 +124,17 @@
         class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
       >
         <span class="text-lg leading-none mb-1">⌨️</span>
-        <span class="text-[11px] font-bold tracking-wide">Type</span>
+        <span class="text-[10px] font-bold tracking-wide">Type</span>
+      </button>
+
+      <button
+        id="tile-binder"
+        type="button"
+        data-mode="binder"
+        class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
+      >
+        <span class="text-lg leading-none mb-1">📒</span>
+        <span class="text-[10px] font-bold tracking-wide">Binder</span>
       </button>
 
       <button
@@ -134,7 +144,7 @@
         class="mode-tile tile-inactive flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95"
       >
         <span class="text-lg leading-none mb-1">📷</span>
-        <span class="text-[11px] font-bold tracking-wide">Camera</span>
+        <span class="text-[10px] font-bold tracking-wide">Camera</span>
       </button>
     </div>
   </nav>
@@ -199,25 +209,25 @@
       </button>
     </section>
 
-    <!-- PANEL 3: TYPE (Manual Search Mode + Live Forms Dropdown + 3x3 Slot Result) -->
-    <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3">
+    <!-- PANEL 3: TYPE (Original Manual Search Mode + Generation Flash) -->
+    <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col gap-3">
       <div class="text-center">
         <h1 class="text-base font-extrabold text-white">Type Name</h1>
-        <p class="text-xs text-zinc-400 mt-0.5">
-          Type any Pokémon, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
+        <p class="text-xs text-zinc-400 mt-1">
+          Type any Pokémon or form, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
         </p>
       </div>
 
       <div class="relative w-full">
-        <form id="manual-form" class="flex items-center gap-2 w-full" autocomplete="off">
+        <form id="type-form" class="flex items-center gap-2 w-full" autocomplete="off">
           <input
-            id="manual-input"
+            id="type-input"
             type="text"
-            placeholder="e.g. Bulbasaur, Shaymin, Oricorio"
+            placeholder="e.g. Shaymin, Oricorio, Pikachu"
             autocomplete="off"
             aria-autocomplete="list"
             aria-expanded="false"
-            aria-controls="autocomplete-list"
+            aria-controls="type-autocomplete-list"
             class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
           />
           <button
@@ -228,35 +238,71 @@
           </button>
         </form>
 
-        <!-- Live Autocomplete Dropdown (shows base species + all forms) -->
         <ul
-          id="autocomplete-list"
+          id="type-autocomplete-list"
+          role="listbox"
+          class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-64 overflow-y-auto rounded-2xl bg-zinc-950/98 border border-zinc-700 shadow-2xl divide-y divide-zinc-800/80"
+        ></ul>
+      </div>
+    </section>
+
+    <!-- PANEL 4: BINDER (3x3 Slot Lookup, No Gen Flash, Inline Front/Back/Gen#) -->
+    <section id="panel-binder" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3">
+      <div class="text-center">
+        <h1 class="text-base font-extrabold text-white">Binder Placement</h1>
+        <p class="text-xs text-zinc-400 mt-0.5">
+          Type a Pokémon and press <span class="text-zinc-200 font-mono">Enter</span> for its 3×3 slot.
+        </p>
+      </div>
+
+      <div class="relative w-full">
+        <form id="binder-form" class="flex items-center gap-2 w-full" autocomplete="off">
+          <input
+            id="binder-input"
+            type="text"
+            placeholder="e.g. Bulbasaur, Charmander, Lugia"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="binder-autocomplete-list"
+            class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
+          />
+          <button
+            type="submit"
+            class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm px-4 py-3 rounded-xl transition shrink-0"
+          >
+            Go
+          </button>
+        </form>
+
+        <ul
+          id="binder-autocomplete-list"
           role="listbox"
           class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-64 overflow-y-auto rounded-2xl bg-zinc-950/98 border border-zinc-700 shadow-2xl divide-y divide-zinc-800/80"
         ></ul>
       </div>
 
-      <!-- 3x3 Binder Slot Result (hidden until a Pokémon is submitted) -->
+      <!-- 3x3 Binder Slot Result (hidden until submitted) -->
       <div id="binder-result" class="hidden bg-zinc-950/90 border border-zinc-800 rounded-2xl p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div id="binder-pokemon-name" class="text-base font-extrabold text-white truncate">Bulbasaur</div>
-            <div id="binder-slot-text" class="text-xs font-mono text-zinc-300">Front · Slot 1 (Top-Left)</div>
+            <div id="binder-slot-text" class="text-xs font-mono text-zinc-300">Front · Gen 1 · Page 1 · Slot 1 (Top-Left)</div>
           </div>
-          <span id="binder-gen-badge" class="text-sm font-black px-3 py-1 rounded-xl text-white shrink-0">
-            Gen 1
+          <span id="binder-gen-badge" class="text-xs font-black px-2.5 py-1 rounded-lg text-white shrink-0">
+            Front · Gen 1
           </span>
         </div>
 
         <div id="binder-grid-3x3" class="binder-grid-3x3" aria-label="3 by 3 binder page"></div>
 
         <div id="binder-page-meta" class="text-[11px] text-zinc-400 text-center font-mono">
-          Gen 1 Page 1 · Row 1, Col 1
+          Front · Gen 1 · Page 1 · Row 1, Col 1
         </div>
       </div>
     </section>
 
-    <!-- PANEL 4: CAMERA (Hidden & Off Until Selected) -->
+    <!-- PANEL 5: CAMERA (Hidden & Off Until Selected) -->
     <section id="panel-camera" class="mode-panel hidden flex-col gap-3">
       <div class="relative w-full aspect-[3/4] max-h-[55dvh] rounded-3xl overflow-hidden bg-zinc-900 border border-zinc-800">
         <video
@@ -486,8 +532,6 @@
     let pokedex = [];
     let speciesById = new Map();
     let pokedexMap = new Map();
-    let dropdownMatches = [];
-    let activeDropdownIdx = -1;
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -511,6 +555,7 @@
       words: document.getElementById('panel-words'),
       spell: document.getElementById('panel-spell'),
       type: document.getElementById('panel-type'),
+      binder: document.getElementById('panel-binder'),
       camera: document.getElementById('panel-camera'),
     };
     const statusDot = document.getElementById('status-dot');
@@ -528,10 +573,13 @@
     const spellMicOnceBtn = document.getElementById('spell-mic-once');
     const spellMicLiveBtn = document.getElementById('spell-mic-live');
 
-    const manualForm = document.getElementById('manual-form');
-    const manualInput = document.getElementById('manual-input');
-    const autocompleteList = document.getElementById('autocomplete-list');
+    const typeForm = document.getElementById('type-form');
+    const typeInput = document.getElementById('type-input');
+    const typeAutocompleteList = document.getElementById('type-autocomplete-list');
 
+    const binderForm = document.getElementById('binder-form');
+    const binderInput = document.getElementById('binder-input');
+    const binderAutocompleteList = document.getElementById('binder-autocomplete-list');
     const binderResult = document.getElementById('binder-result');
     const binderPokemonName = document.getElementById('binder-pokemon-name');
     const binderSlotText = document.getElementById('binder-slot-text');
@@ -589,7 +637,7 @@
       };
     }
 
-    function showBinderSlotForType(entry) {
+    function showBinderSlot(entry) {
       const info = computeSlotPlacement(entry);
       if (!info) {
         binderResult.classList.add('hidden');
@@ -597,10 +645,10 @@
       }
 
       binderPokemonName.textContent = `${entry.label || entry.name} (#${String(entry.id).padStart(4, '0')})`;
-      binderSlotText.textContent = `${info.side} · Slot ${info.slotNumber} (${info.slotLabel})`;
-      binderGenBadge.textContent = `Gen ${info.gen}`;
+      binderSlotText.textContent = `${info.side} · Gen ${info.gen} · Page ${info.genPage} · Slot ${info.slotNumber} (${info.slotLabel})`;
+      binderGenBadge.textContent = `${info.side} · Gen ${info.gen}`;
       binderGenBadge.style.backgroundColor = GEN_COLORS[info.gen] || '#27272a';
-      binderPageMeta.textContent = `Gen ${info.gen} Page ${info.genPage} · Row ${info.row}, Col ${info.col}`;
+      binderPageMeta.textContent = `${info.side} · Gen ${info.gen} · Page ${info.genPage} · Row ${info.row}, Col ${info.col}`;
 
       const cells = [];
       for (let i = 0; i < SLOTS_PER_PAGE; i++) {
@@ -708,14 +756,20 @@
       if (mode !== 'camera') stopCamera();
       if (mode !== 'words' && mode !== 'spell') stopAllMic();
       if (continuousMicMode && continuousMicMode !== mode) stopAllMic();
-      if (mode !== 'type') hideDropdown();
+      if (mode !== 'type') hideAutocomplete(typeDropdown);
+      if (mode !== 'binder') hideAutocomplete(binderDropdown);
 
       if (mode === 'camera') {
         startCamera();
       } else if (mode === 'type') {
         setTimeout(() => {
-          manualInput.focus();
-          renderDropdown(manualInput.value);
+          typeInput.focus();
+          renderAutocomplete(typeDropdown, typeInput.value);
+        }, 100);
+      } else if (mode === 'binder') {
+        setTimeout(() => {
+          binderInput.focus();
+          renderAutocomplete(binderDropdown, binderInput.value);
         }, 100);
       }
     }
@@ -908,128 +962,150 @@
     });
 
     // =========================================================================
-    // LIVE AUTOCOMPLETE DROPDOWN (Keyboard ↑/↓ + Enter)
+    // REUSABLE AUTOCOMPLETE CONTROLLER (Type = Flash, Binder = 3x3 Slot)
     // =========================================================================
-    function hideDropdown() {
-      dropdownMatches = [];
-      activeDropdownIdx = -1;
-      autocompleteList.innerHTML = '';
-      autocompleteList.classList.add('hidden');
-      manualInput.setAttribute('aria-expanded', 'false');
-    }
+    function createAutocompleteController({ input, listEl, onSelect }) {
+      const state = { matches: [], activeIdx: -1 };
 
-    function selectDropdownEntry(entry) {
-      if (!entry) return;
-      manualInput.value = '';
-      hideDropdown();
-      manualInput.focus();
-      showBinderSlotForType(entry);
-      showFlash(entry);
-    }
-
-    function highlightDropdownItem() {
-      const items = autocompleteList.querySelectorAll('li[data-idx]');
-      items.forEach((el, i) => {
-        const selected = i === activeDropdownIdx;
-        el.classList.toggle('bg-emerald-500/20', selected);
-        el.classList.toggle('text-emerald-200', selected);
-        el.setAttribute('aria-selected', selected ? 'true' : 'false');
-        if (selected) el.scrollIntoView({ block: 'nearest' });
-      });
-    }
-
-    function renderDropdown(query) {
-      const q = (query || '').trim().toLowerCase().replace(/-/g, ' ');
-      if (!q) {
-        hideDropdown();
-        return;
+      function hide() {
+        state.matches = [];
+        state.activeIdx = -1;
+        listEl.innerHTML = '';
+        listEl.classList.add('hidden');
+        input.setAttribute('aria-expanded', 'false');
       }
 
-      const startsWith = [];
-      const includes = [];
-      for (const entry of pokedex) {
-        const hay = `${entry.name} ${entry.label.toLowerCase()} #${entry.id}`;
-        if (entry.name.startsWith(q) || entry.label.toLowerCase().startsWith(q)) {
-          startsWith.push(entry);
-        } else if (hay.includes(q)) {
-          includes.push(entry);
+      function highlight() {
+        const items = listEl.querySelectorAll('li[data-idx]');
+        items.forEach((el, i) => {
+          const selected = i === state.activeIdx;
+          el.classList.toggle('bg-emerald-500/20', selected);
+          el.classList.toggle('text-emerald-200', selected);
+          el.setAttribute('aria-selected', selected ? 'true' : 'false');
+          if (selected) el.scrollIntoView({ block: 'nearest' });
+        });
+      }
+
+      function render(query) {
+        const q = (query || '').trim().toLowerCase().replace(/-/g, ' ');
+        if (!q) {
+          hide();
+          return;
         }
-        if (startsWith.length + includes.length >= MAX_DROPDOWN_ITEMS * 2) break;
+
+        const startsWith = [];
+        const includes = [];
+        for (const entry of pokedex) {
+          const hay = `${entry.name} ${entry.label.toLowerCase()} #${entry.id}`;
+          if (entry.name.startsWith(q) || entry.label.toLowerCase().startsWith(q)) {
+            startsWith.push(entry);
+          } else if (hay.includes(q)) {
+            includes.push(entry);
+          }
+          if (startsWith.length + includes.length >= MAX_DROPDOWN_ITEMS * 2) break;
+        }
+
+        state.matches = [...startsWith, ...includes].slice(0, MAX_DROPDOWN_ITEMS);
+        state.activeIdx = state.matches.length > 0 ? 0 : -1;
+
+        if (state.matches.length === 0) {
+          listEl.innerHTML = `
+            <li class="px-3.5 py-2.5 text-xs text-zinc-400">
+              No Pokémon or form matches "<span class="text-zinc-200">${query}</span>" — press Enter to try spell match.
+            </li>
+          `;
+          listEl.classList.remove('hidden');
+          input.setAttribute('aria-expanded', 'true');
+          return;
+        }
+
+        listEl.innerHTML = state.matches.map((entry, idx) => {
+          const formBadge = entry.isForm
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
+            : '';
+          return `
+            <li
+              role="option"
+              data-idx="${idx}"
+              aria-selected="${idx === 0 ? 'true' : 'false'}"
+              class="flex items-center justify-between px-3.5 py-2.5 text-sm cursor-pointer transition ${idx === 0 ? 'bg-emerald-500/20 text-emerald-200' : 'text-zinc-100 hover:bg-zinc-900'}"
+            >
+              <div class="truncate">
+                <span class="font-semibold">${entry.label}</span>
+                ${formBadge}
+                <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
+              </div>
+              <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
+                G${entry.gen}
+              </span>
+            </li>
+          `;
+        }).join('');
+
+        listEl.classList.remove('hidden');
+        input.setAttribute('aria-expanded', 'true');
       }
 
-      dropdownMatches = [...startsWith, ...includes].slice(0, MAX_DROPDOWN_ITEMS);
-      activeDropdownIdx = dropdownMatches.length > 0 ? 0 : -1;
+      input.addEventListener('input', () => render(input.value));
+      input.addEventListener('focus', () => {
+        if (input.value.trim()) render(input.value);
+      });
 
-      if (dropdownMatches.length === 0) {
-        autocompleteList.innerHTML = `
-          <li class="px-3.5 py-2.5 text-xs text-zinc-400">
-            No Pokémon or form matches "<span class="text-zinc-200">${query}</span>" — press Enter to try spell match.
-          </li>
-        `;
-        autocompleteList.classList.remove('hidden');
-        manualInput.setAttribute('aria-expanded', 'true');
-        return;
-      }
+      input.addEventListener('keydown', (e) => {
+        if (listEl.classList.contains('hidden') || state.matches.length === 0) return;
 
-      autocompleteList.innerHTML = dropdownMatches.map((entry, idx) => {
-        const formBadge = entry.isForm
-          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
-          : '';
-        return `
-          <li
-            role="option"
-            data-idx="${idx}"
-            aria-selected="${idx === 0 ? 'true' : 'false'}"
-            class="flex items-center justify-between px-3.5 py-2.5 text-sm cursor-pointer transition ${idx === 0 ? 'bg-emerald-500/20 text-emerald-200' : 'text-zinc-100 hover:bg-zinc-900'}"
-          >
-            <div class="truncate">
-              <span class="font-semibold">${entry.label}</span>
-              ${formBadge}
-              <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
-            </div>
-            <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
-              G${entry.gen}
-            </span>
-          </li>
-        `;
-      }).join('');
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.activeIdx = (state.activeIdx + 1) % state.matches.length;
+          highlight();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.activeIdx = (state.activeIdx - 1 + state.matches.length) % state.matches.length;
+          highlight();
+        } else if (e.key === 'Escape') {
+          hide();
+        }
+      });
 
-      autocompleteList.classList.remove('hidden');
-      manualInput.setAttribute('aria-expanded', 'true');
+      listEl.addEventListener('mousedown', (e) => {
+        const li = e.target.closest('li[data-idx]');
+        if (!li) return;
+        e.preventDefault();
+        const entry = state.matches[Number(li.dataset.idx)];
+        if (!entry) return;
+        input.value = '';
+        hide();
+        input.focus();
+        onSelect(entry);
+      });
+
+      return { state, hide, render };
     }
 
-    manualInput.addEventListener('input', () => renderDropdown(manualInput.value));
-    manualInput.addEventListener('focus', () => {
-      if (manualInput.value.trim()) renderDropdown(manualInput.value);
+    const typeDropdown = createAutocompleteController({
+      input: typeInput,
+      listEl: typeAutocompleteList,
+      onSelect: (entry) => showFlash(entry),
     });
 
-    manualInput.addEventListener('keydown', (e) => {
-      if (autocompleteList.classList.contains('hidden') || dropdownMatches.length === 0) return;
-
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        activeDropdownIdx = (activeDropdownIdx + 1) % dropdownMatches.length;
-        highlightDropdownItem();
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        activeDropdownIdx = (activeDropdownIdx - 1 + dropdownMatches.length) % dropdownMatches.length;
-        highlightDropdownItem();
-      } else if (e.key === 'Escape') {
-        hideDropdown();
-      }
-    });
-
-    autocompleteList.addEventListener('mousedown', (e) => {
-      const li = e.target.closest('li[data-idx]');
-      if (!li) return;
-      e.preventDefault();
-      const idx = Number(li.dataset.idx);
-      selectDropdownEntry(dropdownMatches[idx]);
+    const binderDropdown = createAutocompleteController({
+      input: binderInput,
+      listEl: binderAutocompleteList,
+      onSelect: (entry) => showBinderSlot(entry),
     });
 
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#panel-type')) hideDropdown();
+      if (!e.target.closest('#panel-type')) hideAutocomplete(typeDropdown);
+      if (!e.target.closest('#panel-binder')) hideAutocomplete(binderDropdown);
     });
+
+    function hideAutocomplete(ctrl) {
+      ctrl.hide();
+    }
+
+    function renderAutocomplete(ctrl, query) {
+      ctrl.render(query);
+    }
 
     // =========================================================================
     // STRICTLY SEPARATED MATCHING (Words vs. Spelled Letters)
@@ -1485,24 +1561,53 @@
       }
     });
 
-    manualForm.addEventListener('submit', (e) => {
+    typeForm.addEventListener('submit', (e) => {
       e.preventDefault();
 
-      if (!autocompleteList.classList.contains('hidden') && dropdownMatches[activeDropdownIdx]) {
-        selectDropdownEntry(dropdownMatches[activeDropdownIdx]);
+      if (!typeAutocompleteList.classList.contains('hidden') && typeDropdown.state.matches[typeDropdown.state.activeIdx]) {
+        const entry = typeDropdown.state.matches[typeDropdown.state.activeIdx];
+        typeInput.value = '';
+        typeDropdown.hide();
+        typeInput.focus();
+        showFlash(entry);
         return;
       }
 
-      const val = manualInput.value.trim();
-      manualInput.value = '';
-      hideDropdown();
-      manualInput.focus();
+      const val = typeInput.value.trim();
+      typeInput.value = '';
+      typeDropdown.hide();
+      typeInput.focus();
       if (!val) return;
 
       const match = matchCardText(val, 'words') || matchCardText(val, 'spell');
       if (match) {
-        showBinderSlotForType(match);
         showFlash(match);
+      } else {
+        showToast(`No Pokémon match for "${val}"`);
+      }
+    });
+
+    binderForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      if (!binderAutocompleteList.classList.contains('hidden') && binderDropdown.state.matches[binderDropdown.state.activeIdx]) {
+        const entry = binderDropdown.state.matches[binderDropdown.state.activeIdx];
+        binderInput.value = '';
+        binderDropdown.hide();
+        binderInput.focus();
+        showBinderSlot(entry);
+        return;
+      }
+
+      const val = binderInput.value.trim();
+      binderInput.value = '';
+      binderDropdown.hide();
+      binderInput.focus();
+      if (!val) return;
+
+      const match = matchCardText(val, 'words') || matchCardText(val, 'spell');
+      if (match && match.id) {
+        showBinderSlot(match);
       } else {
         showToast(`No Pokémon match for "${val}"`);
       }
