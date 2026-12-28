@@ -99,7 +99,7 @@
     </div>
   </header>
 
-  <!-- 6-Tile Mode Switcher (Preserves Type + Binder + Adds Watchlist) -->
+  <!-- 6-Tile Mode Switcher (Preserves Type + Binder + Watchlist + Camera) -->
   <nav aria-label="Scanner modes" class="w-full px-3 pb-3 shrink-0">
     <div class="grid grid-cols-6 gap-1 max-w-lg mx-auto">
       <button
@@ -316,7 +316,7 @@
       </div>
     </section>
 
-    <!-- PANEL 5: WATCHLIST & CHECKLIST (Have vs Need + Interactive Checklist) -->
+    <!-- PANEL 5: WATCHLIST & CHECKLIST (Have vs Need + Interactive Checklist + Plain PDF Export) -->
     <section id="panel-watchlist" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3.5">
       <div class="flex items-center justify-between gap-2">
         <div>
@@ -326,7 +326,7 @@
           </p>
         </div>
         <span id="watchlist-stats" class="text-xs font-mono bg-zinc-950 border border-zinc-800 px-2.5 py-1 rounded-lg text-zinc-200 shrink-0">
-          0 / 1025
+          0 / 1025 Have
         </span>
       </div>
 
@@ -375,8 +375,8 @@
 
       <!-- Checklist Controls -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5">
-          <button type="button" data-gen-filter="all" class="gen-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-zinc-950">All</button>
+        <div class="flex flex-wrap items-center gap-1">
+          <button type="button" data-gen-filter="all" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 text-zinc-950">All</button>
           <button type="button" data-gen-filter="1" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G1</button>
           <button type="button" data-gen-filter="2" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G2</button>
           <button type="button" data-gen-filter="3" class="gen-filter-btn px-2 py-1 rounded-lg text-[11px] font-bold bg-zinc-800 text-zinc-300">G3</button>
@@ -396,6 +396,25 @@
             Clear Have
           </button>
         </div>
+      </div>
+
+      <!-- Plain PDF Export by Generation -->
+      <div class="bg-zinc-950/80 border border-zinc-800 rounded-2xl p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-zinc-200">Export Need PDF (Generations)</span>
+          <div class="flex items-center gap-1.5">
+            <button id="export-gen-all" type="button" class="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-semibold text-zinc-200">All</button>
+            <button id="export-gen-none" type="button" class="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-semibold text-zinc-400">None</button>
+          </div>
+        </div>
+        <div id="export-gen-picker" class="flex flex-wrap gap-1.5"></div>
+        <button
+          id="export-need-pdf-btn"
+          type="button"
+          class="w-full py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-bold text-xs active:scale-95 transition"
+        >
+          Download Plain Need PDF
+        </button>
       </div>
 
       <!-- Interactive Dex Checklist Grid (Green = Have, Black = Need) -->
@@ -642,6 +661,7 @@
     let haveIds = new Set(); // Stored IDs = HAVE (Green). Missing IDs = NEED (Black / Put in binder).
     let genFilter = 'all';
     let needOnly = false;
+    const selectedExportGens = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -707,6 +727,10 @@
     const applyNeedAddBtn = document.getElementById('apply-need-add');
     const needOnlyToggleBtn = document.getElementById('need-only-toggle');
     const clearHaveBtn = document.getElementById('clear-have-btn');
+    const exportGenPicker = document.getElementById('export-gen-picker');
+    const exportGenAllBtn = document.getElementById('export-gen-all');
+    const exportGenNoneBtn = document.getElementById('export-gen-none');
+    const exportNeedPdfBtn = document.getElementById('export-need-pdf-btn');
     const dexChecklistGrid = document.getElementById('dex-checklist-grid');
 
     const video = document.getElementById('camera-video');
@@ -731,7 +755,7 @@
     const flashBinderAlert = document.getElementById('flash-binder-alert');
 
     // =========================================================================
-    // WATCHLIST / HAVE-NEED PERSISTENCE
+    // WATCHLIST / HAVE-NEED PERSISTENCE & PLAIN PDF EXPORT
     // =========================================================================
     function loadHaveIds() {
       try {
@@ -764,6 +788,148 @@
       if (!entry || !entry.id) return false;
       return !haveIds.has(entry.id);
     }
+
+    function toAsciiPdfText(str) {
+      return String(str)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E]/g, '-');
+    }
+
+    function pdfEscape(str) {
+      return toAsciiPdfText(str)
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+    }
+
+    function buildPlainPdfBlob(lines) {
+      const pageWidth = 612;
+      const pageHeight = 792;
+      const marginX = 54;
+      const startY = 740;
+      const lineHeight = 14;
+      const maxLinesPerPage = Math.floor((startY - 54) / lineHeight);
+
+      const pages = [];
+      for (let i = 0; i < lines.length; i += maxLinesPerPage) {
+        pages.push(lines.slice(i, i + maxLinesPerPage));
+      }
+      if (pages.length === 0) pages.push(['No missing Pokemon in selected generations.']);
+
+      const objects = [];
+      const addObj = (body) => {
+        objects.push(body);
+        return objects.length;
+      };
+
+      const catalogId = addObj('');
+      const pagesId = addObj('');
+      const fontId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+      const pageIds = [];
+
+      for (const pageLines of pages) {
+        const streamParts = ['BT', '/F1 10 Tf', `${marginX} ${startY} Td`, `${lineHeight} TL`];
+        pageLines.forEach((line, idx) => {
+          if (idx > 0) streamParts.push('T*');
+          streamParts.push(`(${pdfEscape(line)}) Tj`);
+        });
+        streamParts.push('ET');
+        const stream = streamParts.join('\n');
+        const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+        const pageId = addObj(
+          `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`
+        );
+        pageIds.push(pageId);
+      }
+
+      objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+      objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+
+      let pdf = '%PDF-1.4\n';
+      const offsets = [0];
+      objects.forEach((body, idx) => {
+        offsets.push(pdf.length);
+        pdf += `${idx + 1} 0 obj\n${body}\nendobj\n`;
+      });
+
+      const xrefStart = pdf.length;
+      pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+      for (let i = 1; i <= objects.length; i++) {
+        pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+      return new Blob([pdf], { type: 'application/pdf' });
+    }
+
+    function renderExportGenPicker() {
+      exportGenPicker.innerHTML = Object.keys(GEN_RANGES).map((g) => {
+        const gen = Number(g);
+        const active = selectedExportGens.has(gen);
+        return `<button type="button" data-export-gen="${gen}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+          active ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+        }">Gen ${gen}</button>`;
+      }).join('');
+    }
+
+    exportGenPicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-export-gen]');
+      if (!btn) return;
+      const gen = Number(btn.dataset.exportGen);
+      if (selectedExportGens.has(gen)) selectedExportGens.delete(gen);
+      else selectedExportGens.add(gen);
+      renderExportGenPicker();
+    });
+
+    exportGenAllBtn.addEventListener('click', () => {
+      Object.keys(GEN_RANGES).forEach((g) => selectedExportGens.add(Number(g)));
+      renderExportGenPicker();
+    });
+
+    exportGenNoneBtn.addEventListener('click', () => {
+      selectedExportGens.clear();
+      renderExportGenPicker();
+    });
+
+    exportNeedPdfBtn.addEventListener('click', () => {
+      const gens = Array.from(selectedExportGens).sort((a, b) => a - b);
+      if (gens.length === 0) {
+        showToast('Select at least one generation');
+        return;
+      }
+
+      const lines = [`Binder Need List - Gens ${gens.join(', ')}`, ''];
+      let totalMissing = 0;
+
+      for (const gen of gens) {
+        const r = GEN_RANGES[gen];
+        const missing = [];
+        for (let id = r.start; id <= r.end; id++) {
+          if (!haveIds.has(id)) {
+            const sp = speciesById.get(id);
+            missing.push(`#${String(id).padStart(4, '0')} ${sp ? sp.label : ''}`.trim());
+          }
+        }
+        totalMissing += missing.length;
+        lines.push(`Gen ${gen} (${missing.length} needed):`);
+        lines.push(...(missing.length ? missing : ['  Complete']));
+        lines.push('');
+      }
+
+      lines.splice(1, 0, `Total Needed: ${totalMissing}`);
+
+      const blob = buildPlainPdfBlob(lines);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pokemon-need-gen-${gens.join('-')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Exported PDF (${totalMissing} needed)`);
+    });
 
     function renderChecklist() {
       watchlistStats.textContent = `${haveIds.size} / ${MAX_DEX_ID} Have`;
@@ -1885,6 +2051,7 @@
 
     window.addEventListener('load', async () => {
       loadHaveIds();
+      renderExportGenPicker();
       setupSpeechRecognition();
       await loadPokedex();
     });
