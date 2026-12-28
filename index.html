@@ -53,6 +53,11 @@
       background-color: rgba(24, 24, 27, 0.9);
       color: #e4e4e7;
     }
+    .binder-grid-9x9 {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 3px;
+    }
   </style>
 </head>
 <body class="relative flex flex-col justify-between bg-zinc-950 select-none">
@@ -194,12 +199,12 @@
       </button>
     </section>
 
-    <!-- PANEL 3: TYPE (Manual Search Mode with Live Forms Dropdown) -->
-    <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 flex flex-col gap-3">
+    <!-- PANEL 3: TYPE (Manual Search Mode + Live Forms Dropdown + 9x9 Binder Map) -->
+    <section id="panel-type" class="mode-panel hidden bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col gap-3">
       <div class="text-center">
-        <h1 class="text-base font-extrabold text-white">Type Name</h1>
-        <p class="text-xs text-zinc-400 mt-1">
-          Type any Pokémon or form, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
+        <h1 class="text-base font-extrabold text-white">Type Name & Binder Slot</h1>
+        <p class="text-xs text-zinc-400 mt-0.5">
+          Type any Pokémon, use <span class="text-zinc-200 font-mono">↑ ↓</span> to pick, then <span class="text-zinc-200 font-mono">Enter</span>.
         </p>
       </div>
 
@@ -208,7 +213,7 @@
           <input
             id="manual-input"
             type="text"
-            placeholder="e.g. Shaymin, Oricorio, Pikachu"
+            placeholder="e.g. Bulbasaur, Shaymin, Oricorio"
             autocomplete="off"
             aria-autocomplete="list"
             aria-expanded="false"
@@ -229,6 +234,40 @@
           role="listbox"
           class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-64 overflow-y-auto rounded-2xl bg-zinc-950/98 border border-zinc-700 shadow-2xl divide-y divide-zinc-800/80"
         ></ul>
+      </div>
+
+      <!-- 9x9 Binder Placement Card (Type mode only) -->
+      <div id="binder-card" class="bg-zinc-950/90 border border-zinc-800 rounded-2xl p-3 flex flex-col gap-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div id="binder-pokemon-title" class="text-sm font-extrabold text-white truncate">
+              No Pokémon selected
+            </div>
+            <div id="binder-coords" class="text-xs text-zinc-400 font-mono">
+              Binder Page — · Row — · Col — · Slot —/81
+            </div>
+          </div>
+          <span id="binder-gen-pill" class="text-xs font-black px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 shrink-0">
+            Gen —
+          </span>
+        </div>
+
+        <div id="binder-grid" class="binder-grid-9x9" aria-label="9 by 9 binder page"></div>
+
+        <div class="flex items-center justify-between text-[10px] text-zinc-400">
+          <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span> Target
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-sm bg-zinc-700 inline-block"></span> Same Gen
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-sm bg-zinc-900 border border-zinc-800 inline-block"></span> Blank
+            </span>
+          </div>
+          <span id="binder-gen-page-note">New page per gen</span>
+        </div>
       </div>
     </section>
 
@@ -346,11 +385,24 @@
     // =========================================================================
     // CONFIGURATION & GENERATION METADATA
     // =========================================================================
-    const CACHE_KEY = 'pokegen_dex_cache_v3'; // v3 stores species + all forms
+    const CACHE_KEY = 'pokegen_dex_cache_v3';
     const AUTO_SCAN_INTERVAL_MS = 1300;
     const FLASH_DURATION_MS = 2300;
     const DUPLICATE_SPEECH_COOLDOWN_MS = 2500;
     const MAX_DROPDOWN_ITEMS = 40;
+    const BINDER_SLOTS_PER_PAGE = 81; // 9x9 grid
+
+    const GEN_RANGES = {
+      1: { start: 1, end: 151 },
+      2: { start: 152, end: 251 },
+      3: { start: 252, end: 386 },
+      4: { start: 387, end: 493 },
+      5: { start: 494, end: 649 },
+      6: { start: 650, end: 721 },
+      7: { start: 722, end: 809 },
+      8: { start: 810, end: 905 },
+      9: { start: 906, end: 1025 },
+    };
 
     const GEN_COLORS = {
       1: '#e11d48',
@@ -367,14 +419,9 @@
     };
 
     function dexIdToGen(id) {
-      if (id <= 151) return 1;
-      if (id <= 251) return 2;
-      if (id <= 386) return 3;
-      if (id <= 493) return 4;
-      if (id <= 649) return 5;
-      if (id <= 721) return 6;
-      if (id <= 809) return 7;
-      if (id <= 905) return 8;
+      for (const [g, r] of Object.entries(GEN_RANGES)) {
+        if (id >= r.start && id <= r.end) return Number(g);
+      }
       return 9;
     }
 
@@ -444,11 +491,12 @@
     // =========================================================================
     // APP STATE
     // =========================================================================
-    let activeMode = 'words';      // 'words' | 'spell' | 'type' | 'camera'
-    let pokedex = [];            // All species + form entries
-    let pokedexMap = new Map();  // Lookup key -> entry
-    let dropdownMatches = [];    // Current filtered dropdown entries
-    let activeDropdownIdx = -1;  // Keyboard-selected dropdown row
+    let activeMode = 'words';
+    let pokedex = [];
+    let speciesById = new Map();
+    let pokedexMap = new Map();
+    let dropdownMatches = [];
+    let activeDropdownIdx = -1;
     let ocrWorker = null;
     let isScanning = false;
     let autoScanActive = false;
@@ -493,6 +541,12 @@
     const manualInput = document.getElementById('manual-input');
     const autocompleteList = document.getElementById('autocomplete-list');
 
+    const binderPokemonTitle = document.getElementById('binder-pokemon-title');
+    const binderCoords = document.getElementById('binder-coords');
+    const binderGenPill = document.getElementById('binder-gen-pill');
+    const binderGrid = document.getElementById('binder-grid');
+    const binderGenPageNote = document.getElementById('binder-gen-page-note');
+
     const video = document.getElementById('camera-video');
     const ocrCanvas = document.getElementById('ocr-canvas');
     const viewfinderBox = document.getElementById('viewfinder-box');
@@ -512,6 +566,106 @@
     const flashNumber = document.getElementById('flash-number');
     const flashName = document.getElementById('flash-name');
     const flashDex = document.getElementById('flash-dex');
+
+    // =========================================================================
+    // 9x9 BINDER PLACEMENT (Each Generation Starts on a New Page)
+    // =========================================================================
+    function getGenPagesCount(gen) {
+      const r = GEN_RANGES[gen];
+      if (!r) return 1;
+      const count = r.end - r.start + 1;
+      return Math.ceil(count / BINDER_SLOTS_PER_PAGE);
+    }
+
+    function getGlobalPageStart(gen) {
+      let page = 1;
+      for (let g = 1; g < gen; g++) {
+        page += getGenPagesCount(g);
+      }
+      return page;
+    }
+
+    function computeBinderPlacement(entry) {
+      if (!entry || !entry.id || !GEN_RANGES[entry.gen]) return null;
+      const r = GEN_RANGES[entry.gen];
+      const offsetInGen = entry.id - r.start;
+      const pageInGen = Math.floor(offsetInGen / BINDER_SLOTS_PER_PAGE) + 1;
+      const slotIndex = offsetInGen % BINDER_SLOTS_PER_PAGE; // 0..80 (0 = top-left)
+      const row = Math.floor(slotIndex / 9) + 1;
+      const col = (slotIndex % 9) + 1;
+      const globalPage = getGlobalPageStart(entry.gen) + pageInGen - 1;
+      const genPages = getGenPagesCount(entry.gen);
+      const pageStartDex = r.start + (pageInGen - 1) * BINDER_SLOTS_PER_PAGE;
+      const pageEndDex = Math.min(r.end, pageStartDex + BINDER_SLOTS_PER_PAGE - 1);
+      const blankSlots = BINDER_SLOTS_PER_PAGE - (pageEndDex - pageStartDex + 1);
+
+      return {
+        gen: entry.gen,
+        globalPage,
+        pageInGen,
+        genPages,
+        slotIndex,
+        slotNumber: slotIndex + 1,
+        row,
+        col,
+        pageStartDex,
+        pageEndDex,
+        blankSlots,
+      };
+    }
+
+    function renderEmptyBinderGrid() {
+      binderGrid.innerHTML = Array.from({ length: BINDER_SLOTS_PER_PAGE }, (_, i) => {
+        const r = Math.floor(i / 9) + 1;
+        const c = (i % 9) + 1;
+        return `<div title="R${r}C${c}" class="aspect-square rounded-[4px] bg-zinc-900 border border-zinc-800/70"></div>`;
+      }).join('');
+    }
+
+    function renderBinderPlacement(entry) {
+      const info = computeBinderPlacement(entry);
+      if (!info) {
+        binderPokemonTitle.textContent = entry ? `${entry.label || entry.name} (No Dex Slot)` : 'No Pokémon selected';
+        binderCoords.textContent = 'Binder Page — · Row — · Col — · Slot —/81';
+        binderGenPill.textContent = entry ? String(entry.gen) : 'Gen —';
+        binderGenPill.style.backgroundColor = entry ? (GEN_COLORS[entry.gen] || '#27272a') : '#27272a';
+        binderGenPill.style.color = '#ffffff';
+        renderEmptyBinderGrid();
+        return;
+      }
+
+      binderPokemonTitle.textContent = `${entry.label || entry.name} (#${String(entry.id).padStart(4, '0')})`;
+      binderCoords.textContent = `Page ${info.globalPage} · R${info.row} C${info.col} · Slot ${info.slotNumber}/81`;
+      binderGenPill.textContent = `Gen ${info.gen}`;
+      binderGenPill.style.backgroundColor = GEN_COLORS[info.gen] || '#27272a';
+      binderGenPill.style.color = '#ffffff';
+      binderGenPageNote.textContent = `Gen ${info.gen} p.${info.pageInGen}/${info.genPages} (${info.blankSlots} blank)`;
+
+      const cells = [];
+      for (let i = 0; i < BINDER_SLOTS_PER_PAGE; i++) {
+        const dexNum = info.pageStartDex + i;
+        const row = Math.floor(i / 9) + 1;
+        const col = (i % 9) + 1;
+
+        if (dexNum > info.pageEndDex) {
+          cells.push(
+            `<div title="Blank (R${row}C${col})" class="aspect-square rounded-[4px] bg-zinc-950 border border-zinc-900"></div>`
+          );
+          continue;
+        }
+
+        const isTarget = dexNum === entry.id;
+        const occupant = speciesById.get(dexNum);
+        const label = occupant ? occupant.label : `#${dexNum}`;
+        const cls = isTarget
+          ? 'aspect-square rounded-[4px] bg-emerald-400 text-zinc-950 font-black ring-2 ring-white/80 flex items-center justify-center text-[9px] leading-none'
+          : 'aspect-square rounded-[4px] bg-zinc-800/90 text-zinc-300 flex items-center justify-center text-[8px] font-mono leading-none';
+
+        cells.push(`<div title="#${dexNum} ${label} (R${row}C${col})" class="${cls}">${isTarget ? '★' : dexNum}</div>`);
+      }
+
+      binderGrid.innerHTML = cells.join('');
+    }
 
     // =========================================================================
     // UI HELPERS
@@ -690,17 +844,16 @@
     function buildPokedexIndex(list) {
       pokedex = list;
       pokedexMap = new Map();
+      speciesById = new Map();
       for (const entry of list) {
+        if (!entry.isForm && entry.id && !speciesById.has(entry.id)) {
+          speciesById.set(entry.id, entry);
+        }
         const lower = entry.name.toLowerCase();
         if (!pokedexMap.has(lower)) pokedexMap.set(lower, entry);
         const compact = lower.replace(/[^a-z0-9]/g, '');
         if (compact && !pokedexMap.has(compact)) pokedexMap.set(compact, entry);
       }
-    }
-
-    function parseSpeciesIdFromUrl(url) {
-      const m = (url || '').match(/\/pokemon-species\/(\d+)\//);
-      return m ? Number(m[1]) : null;
     }
 
     async function loadPokedex() {
@@ -725,7 +878,6 @@
         if (!speciesRes.ok) throw new Error(`Species HTTP ${speciesRes.status}`);
 
         const speciesData = await speciesRes.json();
-        const speciesById = new Map();
         const speciesByName = new Map();
         const list = [];
 
@@ -740,7 +892,6 @@
             gen: dexIdToGen(id),
             isForm: false,
           };
-          speciesById.set(id, entry);
           speciesByName.set(item.name.toLowerCase(), entry);
           list.push(entry);
         });
@@ -753,25 +904,19 @@
 
             const baseSlug = slug.split('-')[0];
             const baseEntry = speciesByName.get(baseSlug);
-            const id = baseEntry ? baseEntry.id : null;
-            const gen = id ? dexIdToGen(id) : 9;
+            if (!baseEntry) continue;
 
-            // Fetch species id only if needed? Avoid N+1 requests; keep matched forms
-            if (!id) continue;
-
-            const cleanName = slug.replace(/-/g, ' ');
             list.push({
-              name: cleanName,
+              name: slug.replace(/-/g, ' '),
               slug,
               label: formatDisplayName(slug, false),
-              id,
-              gen,
+              id: baseEntry.id,
+              gen: baseEntry.gen,
               isForm: true,
             });
           }
         }
 
-        // Sort by National Dex ID, base species before its forms
         list.sort((a, b) => (a.id - b.id) || (a.isForm === b.isForm ? 0 : a.isForm ? 1 : -1));
 
         buildPokedexIndex(list);
@@ -806,6 +951,7 @@
 
     function selectDropdownEntry(entry) {
       if (!entry) return;
+      renderBinderPlacement(entry);
       manualInput.value = '';
       hideDropdown();
       manualInput.focus();
@@ -821,6 +967,9 @@
         el.setAttribute('aria-selected', selected ? 'true' : 'false');
         if (selected) el.scrollIntoView({ block: 'nearest' });
       });
+      if (dropdownMatches[activeDropdownIdx]) {
+        renderBinderPlacement(dropdownMatches[activeDropdownIdx]);
+      }
     }
 
     function renderDropdown(query) {
@@ -845,6 +994,10 @@
       dropdownMatches = [...startsWith, ...includes].slice(0, MAX_DROPDOWN_ITEMS);
       activeDropdownIdx = dropdownMatches.length > 0 ? 0 : -1;
 
+      if (dropdownMatches.length > 0) {
+        renderBinderPlacement(dropdownMatches[0]);
+      }
+
       if (dropdownMatches.length === 0) {
         autocompleteList.innerHTML = `
           <li class="px-3.5 py-2.5 text-xs text-zinc-400">
@@ -857,6 +1010,8 @@
       }
 
       autocompleteList.innerHTML = dropdownMatches.map((entry, idx) => {
+        const info = computeBinderPlacement(entry);
+        const slotTag = info ? `P${info.globalPage}·R${info.row}C${info.col}` : '';
         const formBadge = entry.isForm
           ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 ml-1.5">Form</span>`
           : '';
@@ -872,9 +1027,12 @@
               ${formBadge}
               <span class="text-xs font-mono text-zinc-400 ml-1.5">#${String(entry.id).padStart(4, '0')}</span>
             </div>
-            <span class="text-xs font-black px-2 py-0.5 rounded-md text-white shrink-0 ml-2" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
-              G${entry.gen}
-            </span>
+            <div class="flex items-center gap-1.5 shrink-0 ml-2">
+              <span class="text-[10px] font-mono text-zinc-400">${slotTag}</span>
+              <span class="text-xs font-black px-2 py-0.5 rounded-md text-white" style="background-color: ${GEN_COLORS[entry.gen] || '#3f3f46'};">
+                G${entry.gen}
+              </span>
+            </div>
           </li>
         `;
       }).join('');
@@ -1373,7 +1531,6 @@
     manualForm.addEventListener('submit', (e) => {
       e.preventDefault();
 
-      // If the dropdown is open and a row is highlighted, choose it immediately
       if (!autocompleteList.classList.contains('hidden') && dropdownMatches[activeDropdownIdx]) {
         selectDropdownEntry(dropdownMatches[activeDropdownIdx]);
         return;
@@ -1387,6 +1544,7 @@
 
       const match = matchCardText(val, 'words') || matchCardText(val, 'spell');
       if (match) {
+        renderBinderPlacement(match);
         showFlash(match);
       } else {
         showToast(`No Pokémon match for "${val}"`);
@@ -1394,6 +1552,7 @@
     });
 
     window.addEventListener('load', async () => {
+      renderEmptyBinderGrid();
       setupSpeechRecognition();
       await loadPokedex();
     });
